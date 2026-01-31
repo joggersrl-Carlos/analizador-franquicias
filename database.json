@@ -1,0 +1,81 @@
+{
+  "version": "1.0",
+  "lastUpdated": "2026-01-31T19:04:17.495Z",
+  "user": "OneDriveUser",
+  "appState": {
+    "selectedBranchId": "branch_1769886187723",
+    "branches": [
+      {
+        "id": "branch_1769886187723",
+        "name": "Sucursal Principal",
+        "data": {
+          "cmv-mensual": 0,
+          "comisiones-totales": 0,
+          "costos-pos-totales": 0,
+          "impuesto-debito-total": 0,
+          "impuesto-credito-total": 0,
+          "packaging-total": 0,
+          "tasa-seguridad-higiene": 0,
+          "tasa-publicidad": 0,
+          "promociones-total": 0,
+          "descuentos-total": 0,
+          "comision-tarjetas": 0,
+          "iibb": 0,
+          "mantenimiento-local": 0,
+          "otros-variables-total": 0,
+          "alquiler-local": 0,
+          "sueldos": 0,
+          "cargas-sociales": 0,
+          "electricidad": 0,
+          "gas": 0,
+          "agua": 0,
+          "internet": 0,
+          "telefonia": 0,
+          "seguros": 0,
+          "abl": 0,
+          "abono-sistema": 0,
+          "mantenimiento-cuenta": 0,
+          "honorarios-sucursal": 0,
+          "royalty-sucursal": 0,
+          "marketing-publicidad-sucursal": 0,
+          "otros-cf": 0,
+          "facturacion-mensual": 0,
+          "cantidad-tickets": 0,
+          "unidades-vendidas": 0,
+          "inv-inicial": 0,
+          "compras-mes": 0,
+          "inv-final": 0,
+          "stock-0-30": 0,
+          "stock-31-60": 0,
+          "stock-61-90": 0,
+          "stock-90-plus": 0,
+          "trafico-clientes": 0,
+          "devoluciones": 0,
+          "venta-mujer": 0,
+          "venta-hombre": 0,
+          "venta-accesorios": 0,
+          "venta-calzado": 0,
+          "shrinkage-monto": 0,
+          "metros-cuadrados": 0,
+          "cantidad-empleados": 0,
+          "horas-trabajadas": 0
+        },
+        "budgetData": {},
+        "history": []
+      }
+    ],
+    "centralCosts": {},
+    "globalSettings": {
+      "month": "0",
+      "year": "2026",
+      "viewMode": "actual"
+    },
+    "savedScenarios": [],
+    "cloudConfig": {
+      "url": "https://awdvippeuxnnnxcxkxuu.supabase.co",
+      "key": "sb_publishable_BgRuG_OL6tn092yHbIeggA_IuH4rwly",
+      "userId": "joggersrl@gmail.com",
+      "enabled": true
+    }
+  }
+}

@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Rentabilidad por Sucursal</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Supabase SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- PWA and Mobile Optimizations -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#3b82f6">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Franquicia">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- SW Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker registrado', reg))
+                    .catch(err => console.error('Error al registrar Service Worker', err));
+            });
+        }
+    </script>
+</head>
+
+<body class="p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-3xl font-bold mb-6">Panel de Rentabilidad (Punto de Equilibrio)</h1>
+
+        <!-- Database Connection Status -->
+        <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="flex items-center justify-between card !p-3">
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm font-medium text-gray-400">Base de Datos Local:</span>
+                    <span id="db-connection-status" class="text-sm font-bold text-orange-500">No conectado</span>
+                </div>
+                <button id="connect-db-btn" class="btn btn-secondary text-xs">Conectar Local</button>
+            </div>
+
+            <div class="flex items-center justify-between card !p-3 bg-indigo-900 bg-opacity-20 border-indigo-500">
+                <div class="flex items-center space-x-2">
+                    <span class="text-sm font-medium text-indigo-300">Nube (Supabase):</span>
+                    <span id="cloud-status" class="text-sm font-bold text-red-500">Desconectado</span>
+                </div>
+                <button id="toggle-cloud-btn" class="btn btn-primary text-xs !bg-indigo-600">Configurar Nube</button>
+            </div>
+        </div>
+
+        <!-- Cloud Configuration Modal/Panel (Hidden by default) -->
+        <div id="cloud-config-panel" class="mb-6 card hidden border-indigo-500 bg-gray-900">
+            <h3 class="text-lg font-bold mb-4 text-indigo-400">Configuración de Supabase</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Supabase URL</label>
+                    <input type="text" id="supabase-url" placeholder="https://xyz.supabase.co" class="text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Anon Key</label>
+                    <input type="password" id="supabase-key" placeholder="eyJhbG..." class="text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-gray-400 mb-1">Usuario / Identificador (Cualquier
+                        nombre)</label>
+                    <input type="text" id="supabase-user-id" placeholder="mi-empresa" class="text-sm">
+                </div>
+                <div class="flex items-end">
+                    <button id="save-cloud-config-btn" class="btn btn-primary w-full text-sm">Guardar y
+                        Sincronizar</button>
+                </div>
+            </div>
+            <p class="text-[10px] text-gray-500 italic">Tus datos se guardarán de forma segura en la nube de Supabase.
+                Necesitas crear una tabla llamada 'app_data' con columnas 'user_id' (text) y 'state' (jsonb).</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+            <!-- Columna de Datos (Izquierda) -->
+            <div class="md:col-span-2 space-y-6">
+
+                <!-- Controles Globales -->
+                <div class="card">
+                    <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                        <h2 class="text-xl font-semibold">Controles Globales</h2>
+                        <div class="view-mode-container">
+                            <button id="view-mode-real" class="active">REAL</button>
+                            <button id="view-mode-budget">BUDGET</button>
+                            <button onclick="loadDemoData()" class="!text-indigo-400 ml-2"
+                                title="Carga datos ficticios para probar el Waterfall y la Matriz">🚀 DEMO</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="report-month-select" class="block text-sm font-medium text-gray-400 mb-1">Mes
+                                del Reporte</label>
+                            <select id="report-month-select" class="shadow-sm">
+                                <option value="0">Enero</option>
+                                <option value="1">Febrero</option>
+                                <option value="2">Marzo</option>
+                                <option value="3">Abril</option>
+                                <option value="4">Mayo</option>
+                                <option value="5">Junio</option>
+                                <option value="6">Julio</option>
+                                <option value="7">Agosto</option>
+                                <option value="8">Septiembre</option>
+                                <option value="9">Octubre</option>
+                                <option value="10">Noviembre</option>
+                                <option value="11">Diciembre</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="report-year-input" class="block text-sm font-medium text-gray-400 mb-1">Año del
+                                Reporte</label>
+                            <input type="number" id="report-year-input" class="shadow-sm" value="2024">
+                        </div>
+                        <div class="col-span-1 sm:col-span-2 mt-2">
+                            <button id="save-history-btn"
+                                class="btn btn-primary w-full text-sm flex justify-center items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                                    stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
+                                </svg>
+                                Guardar Mes en Histórico
+                            </button>
+                            <p class="text-xs text-gray-500 mt-1 text-center">Guarda los datos actuales para ver la
+                                evolución.</p>
+                        </div>
+                        <div class="col-span-1 sm:col-span-2 mt-2">
+                            <button id="clean-history-btn"
+                                class="btn btn-secondary w-full text-sm flex justify-center items-center gap-2">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                                    stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                                Limpiar Meses Vacíos
+                            </button>
+                            <p class="text-xs text-gray-500 mt-1 text-center">Elimina entradas del histórico sin
+                                información.</p>
+                        </div>
+                        <div class="col-span-1 sm:col-span-2 mt-2">
+                            <button id="dash-btn" onclick="window.open('dashboard.html', '_blank')"
+                                class="btn btn-primary w-full text-sm flex justify-center items-center gap-2"
+                                style="background: linear-gradient(to right, #9333ea, #3b82f6);">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                                    stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                </svg>
+                                📊 Ver Dashboard Interactivo
+                            </button>
+                            <p class="text-xs text-gray-500 mt-1 text-center">Gráficos y análisis completo con todos tus
+                                datos.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gestión de Sucursales -->
+                <div class="card">
+                    <h2 class="text-xl font-semibold mb-4 border-b border-gray-700 pb-2">Gestión de Sucursales</h2>
+                    <div id="save-status" class="text-sm text-gray-500 h-5 mb-2 transition-all duration-300 opacity-0">
+                    </div>
+                    <div id="branch-list" class="mb-4 space-y-2"></div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="new-branch-name" placeholder="Nombre de nueva sucursal">
+                        <button id="add-branch-btn" class="btn btn-primary whitespace-nowrap"
+                            style="min-width: 160px;">Agregar Sucursal</button>
+                    </div>
+                </div>
+
+                <!-- Tarjetas de Datos -->
+                <div id="data-cards-container" class="space-y-6">
+                    <!-- 1. Costos Variables (CVu) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">1. Costos Variables Totales (Mensuales)</h2>
+                        <p class="text-sm text-gray-300 mb-4">Ingrese los montos totales del mes para cada concepto.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="cmv-mensual" class="block text-sm font-medium text-gray-200">Costo
+                                    Mercadería Vendida (CMV)</label>
+                                <input type="text" id="cmv-mensual" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="comisiones-totales"
+                                    class="block text-sm font-medium text-gray-200">Comisiones Vendedoras
+                                    (Total)</label>
+                                <input type="text" id="comisiones-totales" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="costos-pos-totales" class="block text-sm font-medium text-gray-200">Costo
+                                    Financiero POS (Total)</label>
+                                <input type="text" id="costos-pos-totales" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="impuesto-debito-total"
+                                    class="block text-sm font-medium text-gray-200">Impuesto al Débito</label>
+                                <input type="text" id="impuesto-debito-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="impuesto-credito-total"
+                                    class="block text-sm font-medium text-gray-200">Impuesto al Crédito</label>
+                                <input type="text" id="impuesto-credito-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="packaging-total" class="block text-sm font-medium text-gray-200">Costo
+                                    Packaging (Total)</label>
+                                <input type="text" id="packaging-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <!-- Nuevos Campos Solicitados -->
+                            <div>
+                                <label for="tasa-seguridad-higiene" class="block text-sm font-medium text-gray-200">Tasa
+                                    Seguridad e Higiene</label>
+                                <input type="text" id="tasa-seguridad-higiene" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="tasa-publicidad" class="block text-sm font-medium text-gray-200">Tasa
+                                    Publicidad y Propaganda</label>
+                                <input type="text" id="tasa-publicidad" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="promociones-total"
+                                    class="block text-sm font-medium text-gray-200">Promociones</label>
+                                <input type="text" id="promociones-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="descuentos-total"
+                                    class="block text-sm font-medium text-gray-200">Descuentos</label>
+                                <input type="text" id="descuentos-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="comision-tarjetas" class="block text-sm font-medium text-gray-200">Comisión
+                                    Tarjetas de Crédito</label>
+                                <input type="text" id="comision-tarjetas" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="iibb" class="block text-sm font-medium text-gray-200">Ingresos Brutos
+                                    (IIBB)</label>
+                                <input type="text" id="iibb" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="mantenimiento-local"
+                                    class="block text-sm font-medium text-gray-200">Mantenimiento Local
+                                    (Variable)</label>
+                                <input type="text" id="mantenimiento-local" class="mt-1" placeholder="$ 0">
+                            </div>
+
+                            <div>
+                                <label for="otros-variables-total" class="block text-sm font-medium text-gray-200">Otros
+                                    Costos Variables (Total)</label>
+                                <input type="text" id="otros-variables-total" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Total CV (Costo Variable Mensual): <span
+                                    id="total-cv" class="text-blue-600">$ 0</span></h3>
+                        </div>
+                    </div>
+
+                    <!-- 2. Costos Fijos (CF) por Sucursal -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">2. Costos Fijos (CF) por Sucursal</h2>
+                        <p class="text-sm text-gray-300 mb-4">Costos que no varían con la cantidad de ventas del
+                            local.
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="alquiler-local" class="block text-sm font-medium text-gray-200">Alquiler
+                                    Local</label>
+                                <input type="text" id="alquiler-local" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="sueldos" class="block text-sm font-medium text-gray-200">Sueldos
+                                    Fijos</label>
+                                <input type="text" id="sueldos" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="cargas-sociales" class="block text-sm font-medium text-gray-200">Cargas
+                                    Sociales s/Sueldos (931)</label>
+                                <input type="text" id="cargas-sociales" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="electricidad"
+                                    class="block text-sm font-medium text-gray-200">Electricidad</label>
+                                <input type="text" id="electricidad" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="gas" class="block text-sm font-medium text-gray-200">Gas</label>
+                                <input type="text" id="gas" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="agua" class="block text-sm font-medium text-gray-200">Agua</label>
+                                <input type="text" id="agua" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="internet" class="block text-sm font-medium text-gray-200">Internet</label>
+                                <input type="text" id="internet" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="telefonia" class="block text-sm font-medium text-gray-200">Telefonía</label>
+                                <input type="text" id="telefonia" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="seguros" class="block text-sm font-medium text-gray-200">Seguros
+                                    (Local)</label>
+                                <input type="text" id="seguros" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="abl" class="block text-sm font-medium text-gray-200">Impuesto
+                                    ABL</label>
+                                <input type="text" id="abl" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="abono-sistema" class="block text-sm font-medium text-gray-200">Abono
+                                    Sistema</label>
+                                <input type="text" id="abono-sistema" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="mantenimiento-cuenta"
+                                    class="block text-sm font-medium text-gray-200">Mantenimiento Cta.
+                                    Bancaria</label>
+                                <input type="text" id="mantenimiento-cuenta" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="honorarios-sucursal"
+                                    class="block text-sm font-medium text-gray-200">Honorarios Profesionales
+                                    (Contador,
+                                    Abogado, etc.)</label>
+                                <input type="text" id="honorarios-sucursal" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="royalty-sucursal"
+                                    class="block text-sm font-medium text-gray-200">Royalty</label>
+                                <input type="text" id="royalty-sucursal" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="marketing-publicidad-sucursal"
+                                    class="block text-sm font-medium text-gray-200">Marketing y Publicidad
+                                    Central</label>
+                                <input type="text" id="marketing-publicidad-sucursal" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="otros-cf" class="block text-sm font-medium text-gray-200">Otros Costos
+                                    Fijos</label>
+                                <input type="text" id="otros-cf" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Total CF (Costo Fijo Mensual): <span
+                                    id="total-cf" class="text-blue-600">$ 0</span></h3>
+                        </div>
+                    </div>
+
+                    <!-- 3. Facturación Mensual -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">3. Ingresos / Ventas</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="facturacion-mensual"
+                                    class="block text-sm font-medium text-gray-200">Facturación ($)</label>
+                                <input type="text" id="facturacion-mensual" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="cantidad-tickets" class="block text-sm font-medium text-gray-200">Cantidad
+                                    Tickets</label>
+                                <input type="text" id="cantidad-tickets" class="mt-1" placeholder="0">
+                            </div>
+                            <div>
+                                <label for="unidades-vendidas" class="block text-sm font-medium text-gray-200">Unidades
+                                    Vendidas</label>
+                                <input type="text" id="unidades-vendidas" class="mt-1" placeholder="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Gestión de Stock -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">4. Gestión de Stock</h2>
+                        <p class="text-sm text-gray-300 mb-4">Control de evolución de inventario para cálculo de
+                            rotación.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="inv-inicial" class="block text-sm font-medium text-gray-200">Inventario
+                                    Inicial</label>
+                                <input type="text" id="inv-inicial" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="compras-mes" class="block text-sm font-medium text-gray-200">Compras del
+                                    Mes</label>
+                                <input type="text" id="compras-mes" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="inv-final" class="block text-sm font-medium text-gray-200">Inventario
+                                    Final</label>
+                                <input type="text" id="inv-final" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. Aging de Inventario (Análisis de Stock Viejo) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">5. Aging de Inventario 📦</h2>
+                        <p class="text-sm text-gray-300 mb-4">Distribución del inventario por antigüedad - Crítico para
+                            retail de ropa</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="stock-0-30" class="block text-sm font-medium text-gray-200">Stock 0-30 días
+                                    (Nuevo)</label>
+                                <input type="text" id="stock-0-30" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="stock-31-60" class="block text-sm font-medium text-gray-200">Stock 31-60
+                                    días</label>
+                                <input type="text" id="stock-31-60" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="stock-61-90" class="block text-sm font-medium text-gray-200">Stock 61-90
+                                    días</label>
+                                <input type="text" id="stock-61-90" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="stock-90-plus" class="block text-sm font-medium text-gray-200">Stock +90
+                                    días (Dead Stock) ⚠️</label>
+                                <input type="text" id="stock-90-plus" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Análisis de Aging: <span id="aging-summary"
+                                    class="text-blue-600">-</span></h3>
+                            <div id="aging-alerts" class="mt-2"></div>
+                        </div>
+                    </div>
+
+                    <!-- 6. Métricas de Conversión y Performance -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">6. Métricas de Conversión 🎯</h2>
+                        <p class="text-sm text-gray-300 mb-4">Control de tráfico, conversión y eficiencia comercial</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="trafico-clientes" class="block text-sm font-medium text-gray-200">Tráfico de
+                                    Clientes (personas que entraron)</label>
+                                <input type="text" id="trafico-clientes" class="mt-1" placeholder="0">
+                            </div>
+                            <div>
+                                <label for="devoluciones"
+                                    class="block text-sm font-medium text-gray-200">Devoluciones/Cambios ($)</label>
+                                <input type="text" id="devoluciones" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t border-gray-700 pt-4">
+                            <h3 class="text-lg font-semibold">KPIs de Conversión:</h3>
+                            <div class="grid grid-cols-3 gap-4 mt-3">
+                                <div class="bg-blue-900 bg-opacity-20 p-3 rounded border border-blue-500">
+                                    <span class="block text-xs text-gray-400">Tasa Conversión</span>
+                                    <span id="kpi-conversion" class="text-2xl font-bold text-cyan">0%</span>
+                                </div>
+                                <div class="bg-purple-900 bg-opacity-20 p-3 rounded border border-purple-500">
+                                    <span class="block text-xs text-gray-400">Capture Rate</span>
+                                    <span id="kpi-capture" class="text-2xl font-bold text-purple">0%</span>
+                                </div>
+                                <div class="bg-yellow-900 bg-opacity-20 p-3 rounded border border-yellow-500">
+                                    <span class="block text-xs text-gray-400">% Retorno</span>
+                                    <span id="kpi-retorno" class="text-2xl font-bold text-yellow-500">0%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 7. Mix de Ventas por Categoría (FASE 2) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">7. Mix de Ventas por Categoría 👗</h2>
+                        <p class="text-sm text-gray-400 mb-4">Distribución de ventas por línea de productos</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="venta-mujer" class="block text-sm font-medium">Venta Ropa Mujer</label>
+                                <input type="text" id="venta-mujer" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="venta-hombre" class="block text-sm font-medium">Venta Ropa Hombre</label>
+                                <input type="text" id="venta-hombre" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="venta-accesorios" class="block text-sm font-medium">Venta Accesorios</label>
+                                <input type="text" id="venta-accesorios" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="venta-calzado" class="block text-sm font-medium">Venta Calzado</label>
+                                <input type="text" id="venta-calzado" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-4">
+                            <p id="mix-validation" class="text-sm text-gray-400"></p>
+                        </div>
+                    </div>
+
+                    <!-- 8. Control de Shrinkage (Mermas) - FASE 2 -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">8. Control de Shrinkage (Mermas) 🔒</h2>
+                        <p class="text-sm text-gray-400 mb-4">Control de faltantes, robos y pérdidas</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="shrinkage-monto" class="block text-sm font-medium">Mermas/Faltantes del Mes
+                                    ($)</label>
+                                <input type="text" id="shrinkage-monto" placeholder="$ 0">
+                            </div>
+                            <div class="bg-gray-800 bg-opacity-50 p-3 rounded border border-gray-700 flex items-center">
+                                <div>
+                                    <span class="block text-xs text-gray-400">% Shrinkage</span>
+                                    <span id="kpi-shrinkage" class="text-2xl font-bold">0%</span>
+                                    <p class="text-xs text-gray-500 mt-1">Meta: &lt; 2%</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 9. Benchmark y Eficiencia (FASE 2) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">9. Benchmark y Eficiencia 📊</h2>
+                        <p class="text-sm text-gray-400 mb-4">Métricas de productividad del local</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="metros-cuadrados" class="block text-sm font-medium">Metros Cuadrados del
+                                    Local</label>
+                                <input type="text" id="metros-cuadrados" placeholder="0 m²">
+                            </div>
+                            <div>
+                                <label for="cantidad-empleados" class="block text-sm font-medium">Cantidad de
+                                    Empleados</label>
+                                <input type="text" id="cantidad-empleados" placeholder="0">
+                            </div>
+                            <div>
+                                <label for="horas-trabajadas" class="block text-sm font-medium">Total Horas
+                                    Trabajadas</label>
+                                <input type="text" id="horas-trabajadas" placeholder="0 hs">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t border-gray-700 pt-4">
+                            <h3 class="text-lg font-semibold mb-3">KPIs de Eficiencia:</h3>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <div
+                                    class="bg-indigo-900 bg-opacity-20 p-3 rounded border border-indigo-500 text-center">
+                                    <span class="block text-xs text-gray-400">Venta por m²</span>
+                                    <span id="kpi-venta-m2" class="text-lg font-bold text-indigo-400">-</span>
+                                </div>
+                                <div class="bg-teal-900 bg-opacity-20 p-3 rounded border border-teal-500 text-center">
+                                    <span class="block text-xs text-gray-400">Venta/Empleado</span>
+                                    <span id="kpi-venta-empleado" class="text-lg font-bold text-teal-400">-</span>
+                                </div>
+                                <div class="bg-cyan-900 bg-opacity-20 p-3 rounded border border-cyan text-center">
+                                    <span class="block text-xs text-gray-400">Venta/Hora</span>
+                                    <span id="kpi-venta-hora" class="text-lg font-bold text-cyan">-</span>
+                                </div>
+                                <div class="bg-pink-900 bg-opacity-20 p-3 rounded border border-magenta text-center">
+                                    <span class="block text-xs text-gray-400">Costo Personal/Venta</span>
+                                    <span id="kpi-costo-personal-venta" class="text-lg font-bold text-magenta">-</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+
+
+                </div>
+            </div>
+
+            <!-- Columna de Resumen (Derecha) -->
+            <div class="md:col-span-1 space-y-6">
+
+                <!-- Resumen de Rentabilidad -->
+                <div class="card summary-card sticky-top" id="summary-panel" style="position: sticky; top: 2rem;">
+                    <h2 class="text-2xl font-bold mb-4 border-b border-gray-700 pb-2" id="summary-title">Resumen de
+                        Rentabilidad</h2>
+
+                    <div id="summary-items-container">
+                        <div class="summary-item">
+                            <div class="flex justify-between items-start">
+                                <span class="block text-sm font-medium text-gray-400">Contribución Marginal ($)</span>
+                                <span id="diff-cm" class="text-[10px] font-bold px-1 rounded hidden"></span>
+                            </div>
+                            <span id="summary-cm" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                        <div class="summary-item">
+                            <div class="flex justify-between items-start">
+                                <span class="block text-sm font-medium text-gray-400">Margen de Contribución (%)</span>
+                                <span id="diff-margin" class="text-[10px] font-bold px-1 rounded hidden"></span>
+                            </div>
+                            <span id="summary-margin" class="text-2xl font-bold">0 %</span>
+                        </div>
+                        <div class="summary-item summary-item-pe">
+                            <div class="flex justify-between items-start">
+                                <span class="block text-sm font-medium text-gray-400" id="pe-money-label">Punto de
+                                    Equilibrio (Facturación)</span>
+                                <span id="diff-pe-money" class="text-[10px] font-bold px-1 rounded hidden"></span>
+                            </div>
+                            <span id="summary-pe-money" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                        <div class="summary-item summary-item-profit">
+                            <div class="flex justify-between items-start">
+                                <span class="block text-sm font-medium text-gray-400" id="profit-label">Utilidad /
+                                    Pérdida (U/P)</span>
+                                <span id="diff-profit" class="text-[10px] font-bold px-1 rounded hidden"></span>
+                            </div>
+                            <span id="summary-profit" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                    </div>
+
+                    <!-- Nuevo Simulador Integrado -->
+                    <div class="mt-6 pt-4 border-t border-gray-700">
+                        <h3 class="text-lg font-bold mb-2">Simulador Rápido</h3>
+                        <div class="space-y-3 text-sm">
+                            <div>
+                                <div class="flex justify-between">
+                                    <label class="text-gray-400">Variación Precio / Oferta %</label>
+                                    <span id="sim-price-val" class="font-mono">0%</span>
+                                </div>
+                                <input type="range" id="sim-price" min="-30" max="20" value="0" step="1" class="w-full"
+                                    oninput="updateSimulator()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between">
+                                    <label class="text-gray-400">Inflación Costos %</label>
+                                    <span id="sim-cost-val" class="font-mono">0%</span>
+                                </div>
+                                <input type="range" id="sim-cost" min="0" max="50" value="0" step="1" class="w-full"
+                                    oninput="updateSimulator()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between">
+                                    <label class="text-gray-400">Caída/Suba Ventas %</label>
+                                    <span id="sim-volume-val" class="font-mono">0%</span>
+                                </div>
+                                <input type="range" id="sim-volume" min="-50" max="50" value="0" step="1" class="w-full"
+                                    oninput="updateSimulator()">
+                            </div>
+
+                            <div class="bg-gray-800 p-3 rounded mt-2 border border-gray-700" id="sim-result-box">
+                                <span class="block text-xs text-gray-400 uppercase">Nueva Utilidad Proyectada</span>
+                                <div class="flex justify-between items-end mb-2">
+                                    <span id="sim-profit" class="text-xl font-bold">$ 0</span>
+                                    <span id="sim-variation" class="text-sm font-medium text-gray-400">0%</span>
+                                </div>
+                                <button onclick="saveScenario()"
+                                    class="w-full py-1 text-[10px] font-bold bg-indigo-900 bg-opacity-40 text-indigo-300 border border-indigo-700 rounded hover:bg-indigo-700 hover:text-white transition-all uppercase tracking-wider">
+                                    Guardar Escenario
+                                </button>
+                            </div>
+                            <div id="saved-scenarios-container" class="mt-3 space-y-2 max-h-40 overflow-y-auto pr-1">
+                                <!-- Saved scenarios injected here -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Estrategia Kevingston (Contextual) -->
+                    <div id="kevingston-advisor" class="card bg-indigo-900 bg-opacity-30 border-indigo-500 mt-6 hidden">
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="text-xl">👔</span>
+                            <h3 class="text-sm font-bold text-indigo-300 uppercase tracking-wider">Estrategia Kevingston
+                            </h3>
+                        </div>
+                        <p id="kevingston-hint" class="text-xs text-gray-300 leading-relaxed"></p>
+                        <div class="mt-3 pt-2 border-t border-indigo-800 flex justify-between items-center">
+                            <span class="text-[10px] text-indigo-400 font-bold uppercase"
+                                id="kevingston-period-label"></span>
+                            <span id="kevingston-target-badge"
+                                class="text-[10px] bg-indigo-700 px-2 py-0.5 rounded-full text-white font-bold"></span>
+                        </div>
+                    </div>
+
+                    <!-- Puente de Utilidad (Waterfall) -->
+                    <div id="waterfall-container" class="card mt-6 hidden">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest">Puente de Utilidad
+                                (Real vs Ppto)</h3>
+                            <span class="text-[10px] text-gray-500 cursor-help"
+                                title="Desglose de causas: por qué varió tu ganancia">❓</span>
+                        </div>
+                        <div style="height: 200px;">
+                            <canvas id="waterfall-chart"></canvas>
+                        </div>
+                        <div id="waterfall-summary" class="mt-4 grid grid-cols-2 gap-2 text-[10px]">
+                            <!-- Injected summary -->
+                        </div>
+                    </div>
+
+                    <!-- Matriz de Sensibilidad (Heatmap) -->
+                    <div id="sensitivity-container" class="card mt-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xs font-bold text-gray-400 uppercase tracking-widest">Matriz de Sensibilidad
+                                (Oferta vs Volumen)</h3>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-[9px] border-collapse" id="sensitivity-table">
+                                <!-- Heatmap injected here -->
+                            </table>
+                        </div>
+                        <p class="text-[8px] text-gray-500 mt-2 italic">* Muestra la utilidad proyectada variando
+                            Ofertas (Vertical) y Unidades (Horizontal).</p>
+                    </div>
+
+                    <!-- Botones de Acción -->
+                    <div class="mt-6 space-y-3">
+                        <button id="main-compare-btn" class="btn btn-secondary w-full" onclick="openComparisonModal()"
+                            style="display: none;">Comparar Sucursales</button>
+                        <button id="export-pdf-btn" class="btn btn-secondary w-full" onclick="exportToPDF()">Exportar
+                            Resumen a PDF</button>
+                    </div>
+
+                    <!-- Tablero de Control Estratégico (Nativo) -->
+                    <div class="mt-6 border-t border-gray-400 pt-4" id="dashboard-container">
+                        <h3 class="text-xl font-semibold mb-3">Tablero de Control Estratégico</h3>
+                        <p class="text-sm text-gray-400 mb-4">Análisis visual de la estructura de costos y
+                            rentabilidad.
+                        </p>
+
+                        <!-- Alertas de Gestión -->
+                        <div id="smart-alerts-container" class="grid grid-cols-1 gap-2 mb-4 hidden">
+                            <!-- Alerts will be injected here via JS -->
+                        </div>
+
+                        <!-- Gráficos -->
+                        <div class="bg-gray-900 bg-opacity-50 p-3 rounded mb-4 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2 border-b border-gray-800 pb-1">Análisis
+                                Punto de Equilibrio</h4>
+                            <canvas id="break-even-chart" height="150"></canvas>
+                        </div>
+                        <div class="bg-gray-900 bg-opacity-50 p-3 rounded mb-4 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2 border-b border-gray-800 pb-1">Distribución
+                                de Costos</h4>
+                            <canvas id="cost-distribution-chart" height="200"></canvas>
+                        </div>
+
+                        <!-- Gráfico de Rentabilidad -->
+                        <div class="bg-gray-900 bg-opacity-50 p-3 rounded mb-4 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2 border-b border-gray-800 pb-1">Análisis de
+                                Rentabilidad</h4>
+                            <canvas id="profitability-chart" height="150"></canvas>
+                        </div>
+
+                        <!-- Indicadores KPI -->
+                        <div class="grid grid-cols-2 gap-2 mb-4">
+                            <div class="bg-blue-900 bg-opacity-20 p-2 rounded text-center border border-blue-500">
+                                <span class="block text-xs text-gray-400">Margen Neto</span>
+                                <span id="kpi-margin" class="text-xl font-bold text-cyan">0%</span>
+                            </div>
+                            <div class="bg-purple-900 bg-opacity-20 p-2 rounded text-center border border-purple-500">
+                                <span class="block text-xs text-gray-400">Punto Equilibrio</span>
+                                <span id="kpi-pe" class="text-base font-bold text-purple">0%</span>
+                            </div>
+                            <div class="bg-indigo-900 bg-opacity-20 p-2 rounded text-center border border-indigo-500">
+                                <span class="block text-xs text-gray-400">Rotación Stock</span>
+                                <span id="kpi-stock-turnover" class="text-xl font-bold text-indigo-400">-</span>
+                            </div>
+                            <div class="bg-pink-900 bg-opacity-20 p-2 rounded text-center border border-magenta">
+                                <span class="block text-xs text-gray-400">Días en Calle</span>
+                                <span id="kpi-stock-days" class="text-xl font-bold text-magenta">-</span>
+                            </div>
+                            <div class="bg-teal-900 bg-opacity-20 p-2 rounded text-center border border-teal-500">
+                                <span class="block text-xs text-gray-400">Ticket Promedio</span>
+                                <span id="kpi-ticket-avg" class="text-xl font-bold text-teal-400">-</span>
+                            </div>
+                            <div class="bg-orange-900 bg-opacity-20 p-2 rounded text-center border border-orange-500">
+                                <span class="block text-xs text-gray-400">UPT (Unid/Ticket)</span>
+                                <span id="kpi-upt" class="text-xl font-bold text-orange-400">-</span>
+                            </div>
+                        </div>
+
+                        <!-- Sección Evolución y Proyección -->
+                        <div class="bg-gray-800 bg-opacity-50 p-3 rounded mb-4 mt-6 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2">Evolución Histórica</h4>
+                            <canvas id="evolution-chart" height="150"></canvas>
+                        </div>
+
+                        <div class="bg-gray-800 bg-opacity-50 p-3 rounded mb-4 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2 flex justify-between items-center">
+                                <span>Proyección (Próx. Trimestre)</span>
+                                <span class="text-xs bg-gray-900 px-2 py-1 rounded">Crecimiento: <input type="number"
+                                        id="growth-rate-input" value="10"
+                                        class="w-10 text-center bg-transparent border-b border-gray-700 !p-1">%</span>
+                            </h4>
+                            <canvas id="projection-chart" height="150"></canvas>
+                        </div>
+
+                        <!-- Sección Comparativa Anual -->
+                        <div class="bg-gray-800 bg-opacity-50 p-3 rounded mb-4 border border-gray-700">
+                            <h4 class="text-sm font-bold text-gray-400 mb-2">Comparativa Anual (YoY)</h4>
+                            <div class="flex gap-2 mb-2">
+                                <select id="comp-year-a" class="text-xs border border-gray-700 rounded p-1">
+                                    <option value="2024">2024</option>
+                                    <option value="2025">2025</option>
+                                </select>
+                                <span class="text-gray-500 text-xs self-center">vs</span>
+                                <select id="comp-year-b" class="text-xs border border-gray-700 rounded p-1">
+                                    <option value="2025">2025</option>
+                                    <option value="2026">2026</option>
+                                </select>
+                                <button id="run-comparison-btn"
+                                    class="text-xs btn btn-secondary !py-1 !px-2">Comparar</button>
+                            </div>
+                            <canvas id="comparison-chart" height="150"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Herramientas Avanzadas (IA) -->
+                    <div
+                        class="bg-gradient-to-r from-gray-800 to-indigo-900 p-4 rounded-lg mb-4 border border-purple-900 bg-opacity-50">
+                        <h4 class="text-sm font-bold text-purple-400 mb-3 flex items-center gap-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                                stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            Asistente de Negocios IA
+                        </h4>
+
+                        <div class="mb-3">
+                            <label class="block text-xs text-purple-400 font-bold mb-1">
+                                Gemini API Key (Se guarda automáticamente)
+                                <a href="https://aistudio.google.com/app/apikey" target="_blank"
+                                    class="text-purple-300 underline ml-1 hover:text-purple-100">(Obtener Clave
+                                    GRATIS)</a>
+                            </label>
+                            <input type="text" id="google-gemini-token" placeholder="Pega tu clave aquí..."
+                                class="text-xs w-full p-2 bg-gray-900 border border-purple-900 text-gray-100 rounded focus:ring-purple-500 focus:border-purple-500 font-mono">
+                            <p id="api-key-status" class="text-[10px] text-gray-500 mt-1">Ingresa tu clave una sola vez.
+                                Se guardará localmente.</p>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="getStrategicAnalysis()" class="btn text-xs btn-secondary py-2">📊
+                                Análisis Estr.</button>
+                            <button onclick="getSalesForecast()" class="btn text-xs btn-secondary py-2">📈
+                                Proyección</button>
+                            <button onclick="getMarketingIdeas()" class="btn text-xs btn-secondary py-2">💡
+                                Marketing</button>
+                            <button onclick="getInventoryAnalysis()" class="btn text-xs btn-secondary py-2">📦
+                                Inventario</button>
+                            <button onclick="getPriceOptimization()" class="btn text-xs btn-secondary py-2">💲
+                                Precios</button>
+                            <button onclick="getInflationImpact()" class="btn text-xs btn-secondary py-2">⚠️
+                                Inflación</button>
+                        </div>
+                    </div>
+
+                    <!-- Exportar a Power BI -->
+
+                    <div class="mt-4">
+                        <button id="export-powerbi-btn"
+                            class="btn btn-secondary w-full flex items-center justify-center gap-2"
+                            onclick="exportForPowerBI()">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                                stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                            </svg>
+                            Exportar Dataset (Power BI)
+                        </button>
+                        <p class="text-xs text-gray-400 text-center mt-1">Descarga un CSV compatible con Power BI
+                            Desktop</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+
+    <!-- Modal para Comparación -->
+    <div id="comparison-modal" class="modal-overlay">
+        <div class="modal-content !max-w-4xl card">
+            <div class="flex justify-between items-center mb-4 border-b border-gray-700 pb-2">
+                <h3 class="text-xl font-semibold">Comparativa de Sucursales</h3>
+                <button onclick="closeComparisonModal()" class="text-2xl text-gray-500 hover:text-cyan">&times;</button>
+            </div>
+
+            <div class="mb-6">
+                <canvas id="comparison-chart" height="100"></canvas>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm text-left text-gray-400">
+                    <thead class="text-xs text-gray-400 uppercase bg-gray-800 border-b border-gray-700">
+                        <tr>
+                            <th class="px-3 py-2">Sucursal</th>
+                            <th class="px-3 py-2">Facturación</th>
+                            <th class="px-3 py-2">Margen %</th>
+                            <th class="px-3 py-2">Utilidad Neta</th>
+                        </tr>
+                    </thead>
+                    <tbody id="comparison-table-body" class="divide-y divide-gray-800">
+                        <!-- Filled by JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <button onclick="closeComparisonModal()" class="btn btn-primary w-full mt-6">Cerrar</button>
+        </div>
+    </div>
+
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="modal-overlay">
+        <div class="modal-content max-w-sm card">
+            <h3 class="text-lg font-bold mb-2 text-magenta">¿Eliminar Sucursal?</h3>
+            <p class="text-gray-400 mb-4">Se eliminará permanentemente la sucursal <strong id="delete-branch-name"
+                    class="text-gray-100"></strong> y todos sus datos.</p>
+            <div class="flex space-x-2">
+                <button onclick="closeDeleteModal()" class="btn btn-secondary w-1/2">Cancelar</button>
+                <button onclick="confirmDeleteBranch()" class="btn btn-danger w-1/2">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- AI Response Modal -->
+    <div id="ai-modal" class="modal-overlay">
+        <div class="modal-content !max-w-2xl card relative">
+            <button onclick="document.getElementById('ai-modal').classList.remove('open')"
+                class="absolute top-3 right-3 text-gray-500 hover:text-cyan">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+
+            <h3 id="ai-modal-title"
+                class="text-xl font-bold text-purple-400 mb-4 flex items-center gap-2 border-b border-gray-700 pb-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+                </svg>
+                Asistente IA
+            </h3>
+
+            <div id="ai-loading" class="hidden py-8 text-center">
+                <div
+                    class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-purple-500 border-t-transparent">
+                </div>
+                <p class="text-purple-400 mt-2 text-sm font-medium">Analizando datos con Gemini...</p>
+            </div>
+
+            <div id="ai-response"
+                class="prose prose-sm prose-invert max-w-none text-gray-300 max-h-[60vh] overflow-y-auto pr-2">
+                <!-- AI Content here -->
+            </div>
+
+            <div class="mt-6 flex justify-end">
+                <button onclick="document.getElementById('ai-modal').classList.remove('open')"
+                    class="btn btn-secondary text-sm">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- App Logic -->
+    <script src="app.js?v=12"></script>
+    <script src="new_ai_logic.js?v=12"></script>
+</body>
+
+
+</html>

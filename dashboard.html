@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Rentabilidad</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#3b82f6">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Dashboard">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- SW Registration -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('Service Worker registrado', reg))
+                    .catch(err => console.error('Error al registrar Service Worker', err));
+            });
+        }
+    </script>
+</head>
+
+<body>
+    <div class="max-w-7xl mx-auto p-4 md:p-8">
+        <!-- Header -->
+        <div class="mb-8 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div>
+                <h1 class="text-4xl font-bold mb-2">📊 Dashboard de Rentabilidad</h1>
+                <p class="text-gray-400">Análisis completo de todas las sucursales</p>
+            </div>
+            <button onclick="window.location.href='index.html'" class="btn btn-secondary">
+                ← Volver al Analizador
+            </button>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="card summary-card">
+                <div class="summary-item">
+                    <span>Facturación Total</span>
+                    <span id="kpi-facturacion">$ 0</span>
+                </div>
+                <div class="text-xs text-center text-gray-400" id="kpi-facturacion-detail">0 sucursales</div>
+            </div>
+
+            <div class="card" id="kpi-utilidad-card">
+                <div class="summary-item">
+                    <span>Utilidad Total</span>
+                    <span id="kpi-utilidad">$ 0</span>
+                </div>
+                <div class="text-xs text-center text-gray-400" id="kpi-utilidad-detail">0% margen neto</div>
+            </div>
+
+            <div class="card">
+                <div class="summary-item">
+                    <span>Margen Promedio</span>
+                    <span id="kpi-margen">0%</span>
+                </div>
+                <div class="text-xs text-center text-gray-400">Contribución marginal</div>
+            </div>
+
+            <div class="card">
+                <div class="summary-item">
+                    <span>Sucursales Rentables</span>
+                    <span id="kpi-rentables">0/0</span>
+                </div>
+                <div class="text-xs text-center text-gray-400" id="kpi-rentables-detail">0% del total</div>
+            </div>
+        </div>
+
+        <!-- Main Charts Row -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <!-- Evolución Mensual -->
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-6 border-b pb-2">📈 Evolución Mensual</h2>
+                <div style="height: 300px;">
+                    <canvas id="evolutionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Comparación Sucursales -->
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-6 border-b pb-2">🏢 Comparación de Sucursales</h2>
+                <div style="height: 300px;">
+                    <canvas id="branchComparisonChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Second Row Charts -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <!-- Composición Costos -->
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-6 border-b pb-2">💰 Composición de Costos</h2>
+                <div style="height: 250px;">
+                    <canvas id="costsChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Margen por Sucursal -->
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-6 border-b pb-2">📊 Margen por Sucursal</h2>
+                <div style="height: 250px;">
+                    <canvas id="marginChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Punto de Equilibrio -->
+            <div class="card">
+                <h2 class="text-xl font-semibold mb-6 border-b pb-2">⚖️ Punto de Equilibrio</h2>
+                <div style="height: 250px;">
+                    <canvas id="breakEvenChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla Detallada -->
+        <div class="card mb-8">
+            <h2 class="text-xl font-semibold mb-6 border-b pb-2">📋 Detalle por Sucursal y Mes</h2>
+            <div class="overflow-x-auto">
+                <table class="min-w-full text-sm" id="detailTable">
+                    <thead>
+                        <tr>
+                            <th class="text-left">Sucursal</th>
+                            <th class="text-left">Periodo</th>
+                            <th class="text-right">Facturación</th>
+                            <th class="text-right">Costos Variables</th>
+                            <th class="text-right">Costos Fijos</th>
+                            <th class="text-right">Utilidad</th>
+                            <th class="text-right">Margen %</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailTableBody">
+                        <!-- Filled by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Stock Analysis -->
+        <div class="card">
+            <h2 class="text-xl font-semibold mb-6 border-b pb-2">📦 Análisis de Stock</h2>
+            <div style="height: 250px;">
+                <canvas id="stockChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Load data from localStorage
+        const loadData = () => {
+            const savedState = localStorage.getItem('profitabilityAnalysisState');
+            if (!savedState) {
+                alert('No hay datos guardados. Por favor, carga y guarda datos en el Analizador primero.');
+                return null;
+            }
+            return JSON.parse(savedState);
+        };
+
+        // Calculate branch data
+        const calculateBranchData = (data) => {
+            const facturacion = data['facturacion-mensual'] || 0;
+            const cv = (data['cmv-mensual'] || 0) + (data['comisiones-totales'] || 0) +
+                (data['costos-pos-totales'] || 0) + (data['impuesto-debito-total'] || 0) +
+                (data['impuesto-credito-total'] || 0) + (data['packaging-total'] || 0) +
+                (data['tasa-seguridad-higiene'] || 0) + (data['tasa-publicidad'] || 0) +
+                (data['promociones-total'] || 0) + (data['descuentos-total'] || 0) +
+                (data['comision-tarjetas'] || 0) + (data['iibb'] || 0) +
+                (data['mantenimiento-local'] || 0) + (data['otros-variables-total'] || 0);
+
+            const cf = (data['alquiler-local'] || 0) + (data['sueldos'] || 0) +
+                (data['cargas-sociales'] || 0) + (data['electricidad'] || 0) +
+                (data['gas'] || 0) + (data['agua'] || 0) + (data['internet'] || 0) +
+                (data['telefonia'] || 0) + (data['seguros'] || 0) + (data['abl'] || 0) +
+                (data['abono-sistema'] || 0) + (data['mantenimiento-cuenta'] || 0) +
+                (data['honorarios-sucursal'] || 0) + (data['royalty-sucursal'] || 0) +
+                (data['marketing-publicidad-sucursal'] || 0) + (data['otros-cf'] || 0);
+
+            const cm = facturacion - cv;
+            const margin = facturacion > 0 ? (cm / facturacion) * 100 : 0;
+            const qe = margin > 0 ? cf / (margin / 100) : 0;
+            const utilidad = cm - cf;
+
+            return { facturacion, cv, cf, cm, margin, qe, utilidad };
+        };
+
+        // Format currency
+        const formatCurrency = (value) => {
+            return new Intl.NumberFormat('es-AR', {
+                style: 'currency',
+                currency: 'ARS',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(value);
+        };
+
+        // Initialize dashboard
+        const initDashboard = () => {
+            const appState = loadData();
+            if (!appState || !appState.branches) return;
+
+            const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+                'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+            // Process all historical data
+            const allData = [];
+            appState.branches.forEach(branch => {
+                if (branch.history && branch.history.length > 0) {
+                    branch.history.forEach(entry => {
+                        const results = entry.results || calculateBranchData(entry.data);
+                        allData.push({
+                            branch: branch.name,
+                            month: monthNames[parseInt(entry.month)],
+                            year: entry.year,
+                            periodo: `${monthNames[parseInt(entry.month)]} ${entry.year}`,
+                            ...results,
+                            data: entry.data
+                        });
+                    });
+                }
+            });
+
+            if (allData.length === 0) {
+                alert('No hay datos históricos. Guarda al menos un mes en el histórico desde el Analizador.');
+                return;
+            }
+
+            // Update KPIs
+            const totalFacturacion = allData.reduce((sum, d) => sum + d.facturacion, 0);
+            const totalUtilidad = allData.reduce((sum, d) => sum + d.utilidad, 0);
+            const avgMargin = allData.reduce((sum, d) => sum + d.margin, 0) / allData.length;
+            const rentables = allData.filter(d => d.utilidad > 0).length;
+            const marginNeto = totalFacturacion > 0 ? (totalUtilidad / totalFacturacion) * 100 : 0;
+
+            document.getElementById('kpi-facturacion').textContent = formatCurrency(totalFacturacion);
+            document.getElementById('kpi-facturacion-detail').textContent = `${appState.branches.length} sucursales`;
+
+            document.getElementById('kpi-utilidad').textContent = formatCurrency(totalUtilidad);
+            document.getElementById('kpi-utilidad-detail').textContent = `${marginNeto.toFixed(1)}% margen neto`;
+
+            const utilidadCard = document.getElementById('kpi-utilidad-card');
+            if (utilidadCard) {
+                const summaryItem = utilidadCard.querySelector('.summary-item');
+                if (summaryItem) {
+                    summaryItem.className = totalUtilidad >= 0 ? 'summary-item positive' : 'summary-item negative';
+                }
+            }
+
+            document.getElementById('kpi-margen').textContent = `${avgMargin.toFixed(1)}%`;
+
+            document.getElementById('kpi-rentables').textContent = `${rentables}/${allData.length}`;
+            document.getElementById('kpi-rentables-detail').textContent =
+                `${((rentables / allData.length) * 100).toFixed(0)}% del total`;
+
+            // Setup Chart.js global defaults for dark mode
+            Chart.defaults.color = '#8892a6';
+            Chart.defaults.borderColor = 'rgba(255, 255, 255, 0.1)';
+            Chart.defaults.plugins.tooltip.backgroundColor = '#1a2238';
+            Chart.defaults.plugins.tooltip.titleColor = '#00f0ff';
+            Chart.defaults.plugins.tooltip.bodyColor = '#e0e6ed';
+            Chart.defaults.plugins.tooltip.borderColor = '#00f0ff';
+            Chart.defaults.plugins.tooltip.borderWidth = 1;
+
+            // Create charts
+            createEvolutionChart(allData);
+            createBranchComparisonChart(allData);
+            createCostsChart(allData);
+            createMarginChart(allData);
+            createBreakEvenChart(allData);
+            createStockChart(allData);
+            createDetailTable(allData);
+        };
+
+        // Evolution Chart
+        const createEvolutionChart = (data) => {
+            const ctx = document.getElementById('evolutionChart').getContext('2d');
+            const sortedData = [...data].sort((a, b) => {
+                if (a.year !== b.year) return a.year - b.year;
+                const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+                    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+                return monthNames.indexOf(a.month) - monthNames.indexOf(b.month);
+            });
+
+            const labels = [...new Set(sortedData.map(d => d.periodo))];
+            const branches = [...new Set(data.map(d => d.branch))];
+
+            const datasets = branches.map((branch, idx) => {
+                const colors = ['#00f0ff', '#ff006e', '#b537f2', '#00ff88', '#fff000'];
+                return {
+                    label: branch,
+                    data: labels.map(periodo => {
+                        const item = data.find(d => d.branch === branch && d.periodo === periodo);
+                        return item ? item.facturacion : 0;
+                    }),
+                    borderColor: colors[idx % colors.length],
+                    backgroundColor: colors[idx % colors.length] + '22',
+                    borderWidth: 3,
+                    pointBackgroundColor: colors[idx % colors.length],
+                    pointBorderColor: '#0a0e27',
+                    pointBorderWidth: 2,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    tension: 0.4,
+                    fill: true
+                };
+            });
+
+            new Chart(ctx, {
+                type: 'line',
+                data: { labels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 20,
+                                font: { size: 11, family: 'Inter' }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Branch Comparison Chart
+        const createBranchComparisonChart = (data) => {
+            const ctx = document.getElementById('branchComparisonChart').getContext('2d');
+            const branches = [...new Set(data.map(d => d.branch))];
+            const branchTotals = branches.map(branch => {
+                const branchData = data.filter(d => d.branch === branch);
+                return {
+                    branch,
+                    utilidad: branchData.reduce((sum, d) => sum + d.utilidad, 0)
+                };
+            });
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: branchTotals.map(b => b.branch),
+                    datasets: [{
+                        label: 'Utilidad Total',
+                        data: branchTotals.map(b => b.utilidad),
+                        backgroundColor: branchTotals.map(b =>
+                            b.utilidad >= 0 ? 'rgba(0, 255, 136, 0.6)' : 'rgba(255, 0, 110, 0.6)'
+                        ),
+                        borderColor: branchTotals.map(b =>
+                            b.utilidad >= 0 ? '#00ff88' : '#ff006e'
+                        ),
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Costs Composition Chart
+        const createCostsChart = (data) => {
+            const ctx = document.getElementById('costsChart').getContext('2d');
+            const totalCV = data.reduce((sum, d) => sum + d.cv, 0);
+            const totalCF = data.reduce((sum, d) => sum + d.cf, 0);
+
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Costos Variables', 'Costos Fijos'],
+                    datasets: [{
+                        data: [totalCV, totalCF],
+                        backgroundColor: ['#ff006e', '#b537f2'],
+                        borderColor: '#1a2238',
+                        borderWidth: 4,
+                        hoverOffset: 10
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 15,
+                                color: '#8892a6'
+                            }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Margin Chart
+        const createMarginChart = (data) => {
+            const ctx = document.getElementById('marginChart').getContext('2d');
+            const branches = [...new Set(data.map(d => d.branch))];
+            const branchMargins = branches.map(branch => {
+                const branchData = data.filter(d => d.branch === branch);
+                const avgMargin = branchData.reduce((sum, d) => sum + d.margin, 0) / branchData.length;
+                return { branch, margin: avgMargin };
+            });
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: branchMargins.map(b => b.branch),
+                    datasets: [{
+                        label: 'Margen Promedio %',
+                        data: branchMargins.map(b => b.margin),
+                        backgroundColor: 'rgba(0, 240, 255, 0.6)',
+                        borderColor: '#00f0ff',
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Break Even Chart
+        const createBreakEvenChart = (data) => {
+            const ctx = document.getElementById('breakEvenChart').getContext('2d');
+            const latestData = {};
+            data.forEach(d => {
+                if (!latestData[d.branch] || d.year > latestData[d.branch].year) {
+                    latestData[d.branch] = d;
+                }
+            });
+
+            const branches = Object.keys(latestData);
+            const chartData = branches.map(branch => ({
+                branch,
+                actual: latestData[branch].facturacion,
+                pe: latestData[branch].qe
+            }));
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: chartData.map(d => d.branch),
+                    datasets: [
+                        {
+                            label: 'Facturación Actual',
+                            data: chartData.map(d => d.actual),
+                            backgroundColor: 'rgba(0, 255, 136, 0.6)',
+                            borderColor: '#00ff88',
+                            borderWidth: 2,
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'Punto de Equilibrio',
+                            data: chartData.map(d => d.pe),
+                            backgroundColor: 'rgba(255, 240, 0, 0.6)',
+                            borderColor: '#fff000',
+                            borderWidth: 2,
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { padding: 15, usePointStyle: true }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Stock Analysis Chart
+        const createStockChart = (data) => {
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            const branches = [...new Set(data.map(d => d.branch))];
+
+            const stockData = branches.map(branch => {
+                const branchData = data.filter(d => d.branch === branch);
+                const latestData = branchData[branchData.length - 1];
+                const invInicial = latestData.data['inv-inicial'] || 0;
+                const invFinal = latestData.data['inv-final'] || 0;
+                const stockPromedio = (invInicial + invFinal) / 2;
+                const cmv = latestData.data['cmv-mensual'] || 0;
+                const rotacion = stockPromedio > 0 ? cmv / stockPromedio : 0;
+                const diasCalle = rotacion > 0 ? 30 / rotacion : 0;
+
+                return { branch, diasCalle, rotacion };
+            });
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: stockData.map(d => d.branch),
+                    datasets: [{
+                        label: 'Días en Calle',
+                        data: stockData.map(d => d.diasCalle),
+                        backgroundColor: 'rgba(181, 55, 242, 0.6)',
+                        borderColor: '#b537f2',
+                        borderWidth: 2,
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        };
+
+        // Detail Table
+        const createDetailTable = (data) => {
+            const tbody = document.getElementById('detailTableBody');
+            data.forEach(d => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="px-4 py-3">${d.branch}</td>
+                    <td class="px-4 py-3 text-secondary">${d.periodo}</td>
+                    <td class="px-4 py-3 text-right">${formatCurrency(d.facturacion)}</td>
+                    <td class="px-4 py-3 text-right">${formatCurrency(d.cv)}</td>
+                    <td class="px-4 py-3 text-right">${formatCurrency(d.cf)}</td>
+                    <td class="px-4 py-3 text-right font-bold ${d.utilidad >= 0 ? 'text-cyan' : 'text-magenta'}">
+                        ${formatCurrency(d.utilidad)}
+                    </td>
+                    <td class="px-4 py-3 text-right">${d.margin.toFixed(1)}%</td>
+                `;
+                tbody.appendChild(row);
+            });
+        };
+
+        // Initialize on load
+        window.addEventListener('load', initDashboard);
+    </script>
+</body>
+
+</html>

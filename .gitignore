@@ -1,0 +1,14 @@
+# Local database
+database.json
+
+# IDEs
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Gemini/Agent artifacts
+.gemini/
+brain/

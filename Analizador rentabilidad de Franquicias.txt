@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análisis de Rentabilidad por Sucursal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f4f7f6;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 8px;
+            padding: 24px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+        }
+        .card:hover {
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.08);
+        }
+        .summary-card {
+            background-color: #4a5568; /* Un gris más oscuro */
+            color: #ffffff;
+        }
+        .summary-item {
+            border-left: 4px solid #4299e1; /* Azul */
+            padding-left: 12px;
+            margin-bottom: 12px;
+        }
+        .summary-item-pe {
+            border-left-color: #e53e3e; /* Rojo */
+        }
+        .summary-item-profit {
+            border-left-color: #38a169; /* Verde */
+        }
+        input[type="text"], input[type="number"], select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #cbd5e0;
+            border-radius: 6px;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+        input[type="text"]:focus, input[type="number"]:focus, select:focus {
+            border-color: #4299e1;
+            box-shadow: 0 0 0 2px rgba(66, 153, 225, 0.2);
+            outline: none;
+        }
+        .btn {
+            display: inline-block;
+            padding: 10px 16px;
+            border-radius: 6px;
+            font-weight: 500;
+            text-align: center;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            border: none;
+        }
+        .btn-primary {
+            background-color: #4299e1;
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background-color: #2b6cb0;
+        }
+        .btn-secondary {
+            background-color: #e2e8f0;
+            color: #4a5568;
+        }
+        .btn-secondary:hover {
+            background-color: #cbd5e0;
+        }
+        .btn-danger {
+            background-color: #e53e3e;
+            color: #ffffff;
+        }
+        .btn-danger:hover {
+            background-color: #c53030;
+        }
+        .btn-ai {
+            background-color: #6366f1;
+            color: white;
+        }
+        .btn-ai:hover {
+            background-color: #4f46e5;
+        }
+        .branch-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        .branch-item.active {
+            background-color: #ebf8ff;
+            border-color: #4299e1;
+            font-weight: 600;
+        }
+        .branch-item:not(.active):hover {
+            background-color: #f7fafc;
+        }
+        .branch-name {
+            cursor: pointer;
+            flex-grow: 1;
+        }
+        .branch-delete {
+            cursor: pointer;
+            color: #e53e3e;
+            font-size: 1.2rem;
+            margin-left: 10px;
+            opacity: 0.6;
+            transition: opacity 0.3s;
+        }
+        .branch-delete:hover {
+            opacity: 1;
+        }
+
+        /* Modal AI */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-content {
+            background: white;
+            border-radius: 8px;
+            padding: 24px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: translateY(-20px);
+            transition: transform 0.3s ease;
+        }
+        .modal-overlay.open .modal-content {
+            transform: translateY(0);
+        }
+        #ai-response {
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 16px;
+            min-height: 150px;
+            background: #f7fafc;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        #ai-response p {
+            margin-bottom: 1rem;
+        }
+        #ai-response strong {
+            color: #2d3748;
+        }
+        #ai-response ul {
+            list-style-type: disc;
+            margin-left: 20px;
+            margin-bottom: 1rem;
+        }
+    </style>
+</head>
+
+<body class="p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-3xl font-bold mb-6 text-gray-800">Panel de Rentabilidad (Punto de Equilibrio)</h1>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+            <!-- Columna de Datos (Izquierda) -->
+            <div class="md:col-span-2 space-y-6">
+
+                <!-- Controles Globales -->
+                <div class="card">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-2">Controles Globales</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="report-month-select" class="block text-sm font-medium text-gray-700 mb-1">Mes del Reporte</label>
+                            <select id="report-month-select" class="shadow-sm">
+                                <option value="0">Enero</option>
+                                <option value="1">Febrero</option>
+                                <option value="2">Marzo</option>
+                                <option value="3">Abril</option>
+                                <option value="4">Mayo</option>
+                                <option value="5">Junio</option>
+                                <option value="6">Julio</option>
+                                <option value="7">Agosto</option>
+                                <option value="8">Septiembre</option>
+                                <option value="9">Octubre</option>
+                                <option value="10">Noviembre</option>
+                                <option value="11">Diciembre</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="report-year-input" class="block text-sm font-medium text-gray-700 mb-1">Año del Reporte</label>
+                            <input type="number" id="report-year-input" class="shadow-sm" value="2024">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gestión de Sucursales -->
+                <div class="card">
+                    <h2 class="text-xl font-semibold mb-4 border-b pb-2">Gestión de Sucursales</h2>
+                    <div id="save-status" class="text-sm text-gray-500 h-5 mb-2 transition-all duration-300 opacity-0"></div>
+                    <div id="branch-list" class="mb-4 space-y-2"></div>
+                    <div class="flex space-x-2">
+                        <input type="text" id="new-branch-name" placeholder="Nombre de nueva sucursal" class="w-full p-2 border border-gray-300 rounded-md">
+                        <button id="add-branch-btn" class="btn btn-primary whitespace-nowrap">Agregar Sucursal</button>
+                    </div>
+                </div>
+
+                <!-- Tarjetas de Datos -->
+                <div id="data-cards-container" class="space-y-6">
+                    <!-- 1. Costos Variables (CVu) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">1. Costos Variables (CVu) por Prenda</h2>
+                        <p class="text-sm text-gray-600 mb-4">Costos asociados directamente a la venta de una unidad.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="costo-prenda" class="block text-sm font-medium text-gray-700">Costo Prenda (CMV Unitario)</label>
+                                <input type="text" id="costo-prenda" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="comisiones" class="block text-sm font-medium text-gray-700">Comisiones Vendedoras (x Prenda)</label>
+                                <input type="text" id="comisiones" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="costo-financiero-pos" class="block text-sm font-medium text-gray-700">Costo Financiero POS (x Prenda)</label>
+                                <input type="text" id="costo-financiero-pos" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="impuesto-debito" class="block text-sm font-medium text-gray-700">Impuesto al Débito</label>
+                                <input type="text" id="impuesto-debito" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="impuesto-credito" class="block text-sm font-medium text-gray-700">Impuesto al Crédito</label>
+                                <input type="text" id="impuesto-credito" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="costo-packaging" class="block text-sm font-medium text-gray-700">Costo Packaging (x Prenda)</label>
+                                <input type="text" id="costo-packaging" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="otros-cv" class="block text-sm font-medium text-gray-700">Otros Costos Variables (x Prenda)</label>
+                                <input type="text" id="otros-cv" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Total CVu (Costo Variable Unitario): <span id="total-cvu" class="text-blue-600">$ 0</span></h3>
+                        </div>
+                    </div>
+
+                    <!-- 2. Costos Fijos (CF) por Sucursal -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">2. Costos Fijos (CF) por Sucursal</h2>
+                        <p class="text-sm text-gray-600 mb-4">Costos que no varían con la cantidad de ventas del local.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="alquiler-local" class="block text-sm font-medium text-gray-700">Alquiler Local</label>
+                                <input type="text" id="alquiler-local" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="sueldos" class="block text-sm font-medium text-gray-700">Sueldos</label>
+                                <input type="text" id="sueldos" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="cargas-sociales" class="block text-sm font-medium text-gray-700">Cargas Sociales (931)</label>
+                                <input type="text" id="cargas-sociales" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="honorarios-profesionales" class="block text-sm font-medium text-gray-700">Honorarios Profesionales (Contador, Abogado, etc.)</label>
+                                <input type="text" id="honorarios-profesionales" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="electricidad" class="block text-sm font-medium text-gray-700">Electricidad</label>
+                                <input type="text" id="electricidad" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="gas" class="block text-sm font-medium text-gray-700">Gas</label>
+                                <input type="text" id="gas" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="agua" class="block text-sm font-medium text-gray-700">Agua</label>
+                                <input type="text" id="agua" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="internet" class="block text-sm font-medium text-gray-700">Internet</label>
+                                <input type="text" id="internet" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="telefonia" class="block text-sm font-medium text-gray-700">Telefonía</label>
+                                <input type="text" id="telefonia" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="seguros" class="block text-sm font-medium text-gray-700">Seguros (Local)</label>
+                                <input type="text" id="seguros" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="abl" class="block text-sm font-medium text-gray-700">Impuesto ABL</label>
+                                <input type="text" id="abl" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="abono-sistema" class="block text-sm font-medium text-gray-700">Abono Sistema</label>
+                                <input type="text" id="abono-sistema" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="otros-cf" class="block text-sm font-medium text-gray-700">Otros Costos Fijos</label>
+                                <input type="text" id="otros-cf" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Total CF (Costo Fijo Mensual): <span id="total-cf" class="text-blue-600">$ 0</span></h3>
+                        </div>
+                    </div>
+
+                    <!-- 3. Precio y Unidades -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">3. Precio y Unidades Vendidas</h2>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="precio-venta-promedio" class="block text-sm font-medium text-gray-700">Precio Venta Promedio (PVu)</label>
+                                <input type="text" id="precio-venta-promedio" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="unidades-vendidas" class="block text-sm font-medium text-gray-700">Unidades Vendidas (Q)</label>
+                                <input type="number" id="unidades-vendidas" class="mt-1" placeholder="0" min="0">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4. Gestión de Inventario (CMV) -->
+                    <div class="card">
+                        <h2 class="text-xl font-semibold mb-4">4. Gestión de Inventario (Opcional, para CMV)</h2>
+                        <p class="text-sm text-gray-600 mb-4">Usar si no se conoce el CVu. Si se completa, recalcula el CMV unitario.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label for="inv-inicial" class="block text-sm font-medium text-gray-700">Inventario Inicial</label>
+                                <input type="text" id="inv-inicial" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="inv-compras" class="block text-sm font-medium text-gray-700">Compras del Mes</label>
+                                <input type="text" id="inv-compras" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="inv-final" class="block text-sm font-medium text-gray-700">Inventario Final</label>
+                                <input type="text" id="inv-final" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">CMV Total (Costo Mercadería Vendida): <span id="total-cmv" class="text-blue-600">$ 0</span></h3>
+                            <p class="text-sm text-gray-600">Este valor se dividirá por las unidades vendidas para obtener el "Costo Prenda (CMV Unitario)" en la sección 1.</p>
+                        </div>
+                    </div>
+
+                    <!-- 5. Costos Centrales (No por sucursal) -->
+                    <div class="card" id="central-costs-card">
+                        <h2 class="text-xl font-semibold mb-4">5. Costos Centrales (Consolidado)</h2>
+                        <p class="text-sm text-gray-600 mb-4">Costos de la estructura central, no asignados a una única sucursal.</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label for="sueldo-gerente" class="block text-sm font-medium text-gray-700">Sueldo Gerente General</label>
+                                <input type="text" id="sueldo-gerente" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="alquiler-oficina" class="block text-sm font-medium text-gray-700">Alquiler Oficina Central</label>
+                                <input type="text" id="alquiler-oficina" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="honorarios-central" class="block text-sm font-medium text-gray-700">Honorarios Profesionales (Contador, Abogado, etc.)</label>
+                                <input type="text" id="honorarios-central" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="marketing-central" class="block text-sm font-medium text-gray-700">Marketing y Publicidad Central</label>
+                                <input type="text" id="marketing-central" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="desarrollo-producto" class="block text-sm font-medium text-gray-700">Desarrollo de Producto</label>
+                                <input type="text" id="desarrollo-producto" class="mt-1" placeholder="$ 0">
+                            </div>
+                            <div>
+                                <label for="cargas-sociales-central" class="block text-sm font-medium text-gray-700">Cargas Sociales s/Sueldos (931)</label>
+                                <input type="text" id="cargas-sociales-central" class="mt-1" placeholder="$ 0">
+                            </div>
+                             <div>
+                                <label for="royalty" class="block text-sm font-medium text-gray-700">Royalty</label>
+                                <input type="text" id="royalty" class="mt-1" placeholder="$ 0">
+                            </div>
+                        </div>
+                        <div class="mt-6 border-t pt-4">
+                            <h3 class="text-lg font-semibold text-gray-800">Total CC (Costos Centrales): <span id="total-cc" class="text-blue-600">$ 0</span></h3>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Columna de Resumen (Derecha) -->
+            <div class="md:col-span-1 space-y-6">
+                
+                <!-- Resumen de Rentabilidad -->
+                <div class="card summary-card sticky-top" id="summary-panel" style="position: sticky; top: 2rem;">
+                    <h2 class="text-2xl font-bold mb-4 border-b border-gray-400 pb-2" id="summary-title">Resumen de Rentabilidad</h2>
+                    
+                    <div id="summary-items-container">
+                        <div class="summary-item">
+                            <span class="block text-sm font-medium text-gray-200">Contribución Marginal (PVu - CVu)</span>
+                            <span id="summary-cm" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                        <div class="summary-item">
+                            <span class="block text-sm font-medium text-gray-200">Margen de Contribución (%)</span>
+                            <span id="summary-margin" class="text-2xl font-bold">0 %</span>
+                        </div>
+                        <div class="summary-item summary-item-pe">
+                            <span class="block text-sm font-medium text-gray-200" id="pe-label">Punto de Equilibrio (Unidades)</span>
+                            <span id="summary-pe-units" class="text-2xl font-bold">0</span>
+                        </div>
+                        <div class="summary-item summary-item-pe">
+                            <span class="block text-sm font-medium text-gray-200" id="pe-money-label">Punto de Equilibrio (Facturación)</span>
+                            <span id="summary-pe-money" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                        <div class="summary-item summary-item-profit">
+                            <span class="block text-sm font-medium text-gray-200" id="profit-label">Utilidad / Pérdida (U/P)</span>
+                            <span id="summary-profit" class="text-2xl font-bold">$ 0</span>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción -->
+                    <div class="mt-6 space-y-3">
+                        <button id="export-pdf-btn" class="btn btn-secondary w-full">Exportar Resumen a PDF</button>
+                    </div>
+
+                    <!-- Asistente IA -->
+                    <div class="mt-6 border-t border-gray-400 pt-4">
+                        <h3 class="text-xl font-semibold mb-3">Asistente de Negocios IA</h3>
+                        <p class="text-sm text-gray-200 mb-4">Obtén análisis y recomendaciones basadas en tus datos y el ciclo de negocio actual.</p>
+                        <div class="space-y-2">
+                            <button class="btn btn-ai w-full text-left" onclick="getStrategicAnalysis()">1. Análisis Estratégico de Rentabilidad</button>
+                            <button class="btn btn-ai w-full text-left" onclick="getSalesForecast()">2. Proyectar Ventas (Próximo Mes)</button>
+                            <button class="btn btn-ai w-full text-left" onclick="getMarketingIdeas()">3. Ideas de Marketing Estacional</button>
+                            <button class="btn btn-ai w-full text-left" onclick="getInventoryAnalysis()">4. Analizar Gestión de Inventario</button>
+                            <button class="btn btn-ai w-full text-left" onclick="getPriceOptimization()">5. Optimización de Precios</button>
+                            <button class="btn btn-ai w-full text-left" onclick="getInflationImpact()">6. Simular Impacto Inflación (CF/CVu)</button>
+                            <button id="compare-branches-btn" class="btn btn-ai w-full text-left" onclick="getBranchComparison()" style="display: none;">7. Comparar Sucursales</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Asistente IA -->
+    <div id="ai-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-semibold text-gray-800" id="ai-modal-title">Asistente de Negocios IA</h3>
+                <button onclick="closeModal()" class="text-2xl text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <div id="ai-response-container">
+                <div id="ai-loading" class="text-center p-8">
+                    <svg class="animate-spin h-8 w-8 text-blue-600 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <p class="mt-4 text-gray-600" id="ai-loading-text">Generando análisis...</p>
+                </div>
+                <div id="ai-response" style="display: none;"></div>
+            </div>
+            <button onclick="closeModal()" class="btn btn-primary w-full mt-6">Cerrar</button>
+        </div>
+    </div>
+
+    <script>
+        // --- Constantes y Estado Global ---
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=`; // La clave API será gestionada por el entorno
+        const API_KEY = ""; // Dejar vacío; el entorno lo proveerá.
+
+        let appState = {
+            selectedBranchId: null,
+            branches: [], // { id, name, data: {...} }
+            centralCosts: {}, // { 'sueldo-gerente': 1000, ... }
+            globalSettings: {
+                month: new Date().getMonth(),
+                year: new Date().getFullYear()
+            }
+        };
+
+        // IDs de todos los campos de entrada
+        const branchInputIds = [
+            'costo-prenda', 'comisiones', 'costo-financiero-pos', 'impuesto-debito', 'impuesto-credito', 'costo-packaging', 'otros-cv',
+            'alquiler-local', 'sueldos', 'cargas-sociales', 'honorarios-profesionales', 'electricidad', 'gas', 'agua', 'internet', 'telefonia', 'seguros', 'abl', 'abono-sistema', 'otros-cf',
+            'precio-venta-promedio', 'unidades-vendidas',
+            'inv-inicial', 'inv-compras', 'inv-final'
+        ];
+        
+        const centralInputIds = [
+            'sueldo-gerente', 'alquiler-oficina', 'honorarios-central', 'marketing-central', 'desarrollo-producto', 'cargas-sociales-central', 'royalty'
+        ];
+
+        let currentCalculatedData = {}; // Cache para los datos calculados
+
+        // --- Lógica de Negocio Estacional ---
+        const getBusinessCycleInfo = () => {
+            const monthSelect = document.getElementById('report-month-select');
+            const monthIndex = parseInt(monthSelect.value, 10);
+            const monthName = monthSelect.options[monthIndex].text;
+            const year = document.getElementById('report-year-input').value || new Date().getFullYear();
+            
+            let cycle = "";
+            let context = "";
+
+            if ([2, 3, 4, 5].includes(monthIndex)) { // Marzo (2) a Junio (5)
+                cycle = "Compra/Pico Otoño-Invierno";
+                context = `El negocio está en el período de compra y venta de la temporada Otoño-Invierno. El stock debería estar aumentando o en su pico, preparándose para la venta fuerte del Día del Padre (Junio), que representa un 12-15% de la facturación anual. El análisis de inventario debe considerar normal un stock alto.`;
+            } else if ([6, 7].includes(monthIndex)) { // Julio (6) y Agosto (7)
+                cycle = "Liquidación Invierno";
+                context = `El negocio está en plena liquidación de la temporada Otoño-Invierno. El objetivo es reducir el stock de invierno para dar paso a la nueva temporada. Las ventas pueden ser altas en volumen pero con márgenes reducidos. El stock debería estar bajando.`;
+            } else if ([8, 9, 10, 11].includes(monthIndex)) { // Septiembre (8) a Diciembre (11)
+                cycle = "Compra/Pico Primavera-Verano";
+                context = `El negocio está en el período de compra y venta de la temporada Primavera-Verano. El stock de nueva temporada debe ser alto. Diciembre (Navidad) es el mes pico, representando 20-25% de la facturación anual. Un stock alto es esperado y necesario.`;
+            } else { // Enero (0) y Febrero (1)
+                cycle = "Liquidación Verano";
+                context = `El negocio está en liquidación de la temporada Primavera-Verano. El objetivo es vaciar el inventario de verano. El stock debería estar en su punto más bajo antes de la nueva compra de Otoño-Invierno en Marzo.`;
+            }
+            
+            return { monthIndex, monthName, year, cycle, context };
+        };
+
+        // --- State and UI Sync ---
+        const saveState = () => {
+            localStorage.setItem('profitabilityAnalysisState', JSON.stringify(appState));
+
+            // Mostrar feedback visual de guardado
+            const statusEl = document.getElementById('save-status');
+            if (statusEl) {
+                statusEl.textContent = 'Guardado automáticamente...';
+                statusEl.classList.remove('opacity-0');
+                
+                // Limpiar el mensaje después de un tiempo
+                clearTimeout(window.saveTimeout); // Limpiar timeout anterior si existe
+                window.saveTimeout = setTimeout(() => {
+                    statusEl.classList.add('opacity-0');
+                    statusEl.textContent = '';
+                }, 2000); // Ocultar después de 2 segundos
+            }
+        };
+
+        const loadState = () => {
+            const savedState = localStorage.getItem('profitabilityAnalysisState');
+            if (savedState) {
+                appState = JSON.parse(savedState);
+                
+                // Cargar sucursales
+                appState.branches.forEach(branch => {
+                    const branchEl = createBranchElement(branch.id, branch.name);
+                    document.getElementById('branch-list').appendChild(branchEl);
+                });
+
+                // Cargar costos centrales
+                centralInputIds.forEach(id => {
+                    const input = document.getElementById(id);
+                    if (input && appState.centralCosts[id] !== undefined) {
+                        input.value = formatNumberForInput(appState.centralCosts[id]);
+                        formatInputValue(input);
+                    }
+                });
+
+                // Cargar configuraciones globales
+                document.getElementById('report-month-select').value = appState.globalSettings.month;
+                document.getElementById('report-year-input').value = appState.globalSettings.year;
+
+                // FIX: Asegurarse de que 'Consolidado' exista si hay sucursales
+                if (appState.branches.length > 0) {
+                    addConsolidatedView();
+                }
+
+                // FIX: Seleccionar la última sucursal guardada, no solo la primera
+                const lastSelectedId = appState.selectedBranchId;
+                
+                // Validar que la sucursal guardada todavía existe
+                const branchExists = appState.branches.some(b => b.id === lastSelectedId);
+                const consolidatedExists = document.getElementById('branch-consolidated');
+
+                if (lastSelectedId === 'consolidated' && consolidatedExists) {
+                    selectBranch('consolidated');
+                } else if (lastSelectedId && branchExists) {
+                    selectBranch(lastSelectedId);
+                } else if (appState.branches.length > 0) {
+                    selectBranch(appState.branches[0].id); // Fallback a la primera
+                } else if (consolidatedExists) {
+                    // Si no hay sucursales pero sí consolidado (raro, pero seguro)
+                    selectBranch('consolidated');
+                }
+                
+                // La llamada a selectBranch() (arriba) ya actualiza la UI y calcula.
+                
+            } else {
+                // Si no hay estado guardado, agregar una sucursal por defecto
+                addBranch('Sucursal Principal');
+            }
+            
+            // FIX: Eliminada la llamada redundante a updateUIFromData() de aquí.
+            // La llamada a selectBranch() (arriba) o addBranch() (en el else)
+            // ya se encargan de actualizar la UI y calcular.
+            // updateUIFromData(); // <-- Esta línea era el error (typo + lógica incorrecta)
+        };
+
+        const updateDataFromUI = () => {
+            // Guardar configuraciones globales
+            appState.globalSettings.month = document.getElementById('report-month-select').value;
+            appState.globalSettings.year = document.getElementById('report-year-input').value;
+
+            // Guardar costos centrales
+            appState.centralCosts = {};
+            centralInputIds.forEach(id => {
+                appState.centralCosts[id] = parseFormattedNumber(document.getElementById(id).value);
+            });
+
+            // Guardar datos de la sucursal activa
+            if (appState.selectedBranchId && appState.selectedBranchId !== 'consolidated') {
+                const branch = appState.branches.find(b => b.id === appState.selectedBranchId);
+                if (branch) {
+                    branchInputIds.forEach(id => {
+                        const input = document.getElementById(id);
+                        if (id === 'unidades-vendidas') {
+                            branch.data[id] = parseInt(input.value, 10) || 0;
+                        } else {
+                            branch.data[id] = parseFormattedNumber(input.value);
+                        }
+                    });
+                }
+            }
+        };
+
+        const updateUIFromData = () => {
+            let data = {};
+            if (appState.selectedBranchId === 'consolidated') {
+                // En modo consolidado, los campos se resetean o muestran promedios (aquí reseteamos)
+                data = {}; // Limpiar campos
+                document.getElementById('summary-title').textContent = "Resumen Consolidado (Total)";
+                document.getElementById('pe-label').textContent = "PE Consolidado (Unidades)";
+                document.getElementById('pe-money-label').textContent = "PE Consolidado (Facturación)";
+                document.getElementById('profit-label').textContent = "Utilidad NETA (U/P)";
+                
+                // Deshabilitar campos de sucursal
+                toggleBranchInputs(true);
+                
+            } else {
+                const branch = appState.branches.find(b => b.id === appState.selectedBranchId);
+                if (branch) {
+                    data = branch.data;
+                    document.getElementById('summary-title').textContent = `Resumen: ${branch.name}`;
+                    document.getElementById('pe-label').textContent = "Punto de Equilibrio (Unidades)";
+                    document.getElementById('pe-money-label').textContent = "Punto de Equilibrio (Facturación)";
+                    document.getElementById('profit-label').textContent = "Utilidad / Pérdida (U/P)";
+                    
+                    // Habilitar campos de sucursal
+                    toggleBranchInputs(false);
+                }
+            }
+
+            // Actualizar campos de sucursal
+            branchInputIds.forEach(id => {
+                const input = document.getElementById(id);
+                if (id === 'unidades-vendidas') {
+                    input.value = data[id] || 0;
+                } else {
+                    input.value = formatNumberForInput(data[id]);
+                    formatInputValue(input); // Asegurarse de formatear
+                }
+            });
+
+            // Actualizar resaltado de sucursal
+            document.querySelectorAll('.branch-item').forEach(el => {
+                el.classList.remove('active');
+                if (el.dataset.id === appState.selectedBranchId) {
+                    el.classList.add('active');
+                }
+            });
+
+            // Mostrar/Ocultar botón de comparar
+            document.getElementById('compare-branches-btn').style.display = appState.branches.length > 1 ? 'block' : 'none';
+        };
+
+        const toggleBranchInputs = (disabled) => {
+            branchInputIds.forEach(id => {
+                document.getElementById(id).disabled = disabled;
+            });
+            // Ocultar/mostrar tarjetas de datos de sucursal
+            const dataCards = document.getElementById('data-cards-container');
+            if (appState.selectedBranchId === 'consolidated') {
+                dataCards.querySelectorAll('.card').forEach(card => {
+                    if (card.id !== 'central-costs-card') {
+                        card.style.display = 'none';
+                    }
+                });
+            } else {
+                 dataCards.querySelectorAll('.card').forEach(card => {
+                    card.style.display = 'block';
+                });
+            }
+        };
+        
+        const updateAndSave = () => {
+            updateDataFromUI();
+            calculateAndDisplay();
+            saveState();
+        };
+
+        // --- Gestión de Sucursales ---
+        const createBranchElement = (id, name) => {
+            const el = document.createElement('div');
+            el.className = 'branch-item';
+            el.dataset.id = id;
+
+            const nameEl = document.createElement('span');
+            nameEl.className = 'branch-name';
+            nameEl.textContent = name;
+            nameEl.onclick = () => selectBranch(id);
+
+            const deleteEl = document.createElement('span');
+            deleteEl.className = 'branch-delete';
+            deleteEl.innerHTML = '&times;';
+            deleteEl.onclick = (e) => {
+                e.stopPropagation();
+                deleteBranch(id);
+            };
+
+            el.appendChild(nameEl);
+            el.appendChild(deleteEl);
+            return el;
+        };
+
+        const addBranch = (defaultName = '') => {
+            const nameInput = document.getElementById('new-branch-name');
+            const name = defaultName || nameInput.value.trim();
+            if (name) {
+                const id = 'branch_' + new Date().getTime();
+                const newBranch = { id, name, data: {} };
+                appState.branches.push(newBranch);
+                
+                const branchEl = createBranchElement(id, name);
+                document.getElementById('branch-list').appendChild(branchEl);
+                
+                if(nameInput) nameInput.value = '';
+                selectBranch(id); // Seleccionar la nueva sucursal
+                
+                // Si es la primera sucursal, agregar el 'Consolidado'
+                if (appState.branches.length === 1) {
+                    addConsolidatedView();
+                }
+                
+                updateAndSave();
+            }
+        };
+
+        const addConsolidatedView = () => {
+            if (document.getElementById('branch-consolidated')) return;
+            const el = document.createElement('div');
+            el.className = 'branch-item';
+            el.id = 'branch-consolidated';
+            el.dataset.id = 'consolidated';
+            
+            const nameEl = document.createElement('span');
+            nameEl.className = 'branch-name';
+            nameEl.textContent = 'Ver Consolidado (Total)';
+            nameEl.onclick = () => selectBranch('consolidated');
+            
+            el.appendChild(nameEl);
+            document.getElementById('branch-list').prepend(el); // Poner al inicio
+        };
+
+        const deleteBranch = (id) => {
+            // No permitir borrar si es la última sucursal
+            if (appState.branches.length === 1) {
+                alert("No puedes borrar la última sucursal. Agrega otra primero.");
+                return;
+            }
+
+            appState.branches = appState.branches.filter(b => b.id !== id);
+            
+            // Eliminar del DOM
+            const branchEl = document.querySelector(`.branch-item[data-id="${id}"]`);
+            if (branchEl) {
+                branchEl.remove();
+            }
+
+            // Si la sucursal borrada era la activa, seleccionar 'consolidado'
+            if (appState.selectedBranchId === id) {
+                selectBranch('consolidated');
+            }
+            
+            // Si no quedan sucursales, ocultar 'consolidado'
+            if (appState.branches.length === 0) {
+                const consolidatedEl = document.getElementById('branch-consolidated');
+                if (consolidatedEl) consolidatedEl.remove();
+            }
+
+            updateAndSave();
+        };
+
+        const selectBranch = (id) => {
+            appState.selectedBranchId = id;
+            updateUIFromData();
+            calculateAndDisplay(); // Recalcular con los datos de la sucursal seleccionada
+        };
+
+        // --- Lógica de Cálculo ---
+        const parseFormattedNumber = (value) => {
+            if (typeof value !== 'string' || value === '') return 0;
+            return parseFloat(value.replace(/\./g, '').replace(',', '.')) || 0;
+        };
+
+        const formatNumberForInput = (value) => {
+            if (value === null || value === undefined || value === 0) return '';
+            return new Intl.NumberFormat('es-AR', {
+                maximumFractionDigits: 0
+            }).format(value);
+        };
+
+        const formatCurrency = (value) => {
+            if (isNaN(value)) value = 0;
+            return new Intl.NumberFormat('es-AR', {
+                style: 'currency',
+                currency: 'ARS',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(value);
+        };
+
+        const formatNumber = (value) => {
+            if (isNaN(value)) value = 0;
+            return new Intl.NumberFormat('es-AR').format(value);
+        };
+
+        const formatPercentage = (value) => {
+            if (isNaN(value) || !isFinite(value)) value = 0;
+            return new Intl.NumberFormat('es-AR', {
+                style: 'percent',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }).format(value);
+        };
+
+        const formatInputValue = (input) => {
+            if (!input) return;
+            let value = input.value.replace(/\D/g, '');
+            input.value = value ? new Intl.NumberFormat('es-AR').format(value) : '';
+        };
+
+        const calculateBranchData = (data) => {
+            // Recalcular CMV Unitario si se usó la sección 4
+            const invInicial = data['inv-inicial'] || 0;
+            const invCompras = data['inv-compras'] || 0;
+            const invFinal = data['inv-final'] || 0;
+            const qInput = data['unidades-vendidas'] || 0;
+
+            if (invInicial > 0 || invCompras > 0 || invFinal > 0) {
+                const cmvTotal = invInicial + invCompras - invFinal;
+                document.getElementById('total-cmv').textContent = formatCurrency(cmvTotal);
+                if (qInput > 0) {
+                    data['costo-prenda'] = cmvTotal / qInput;
+                    const costoPrendaInput = document.getElementById('costo-prenda');
+                    costoPrendaInput.value = formatNumberForInput(data['costo-prenda']);
+                    formatInputValue(costoPrendaInput);
+                }
+            } else {
+                 document.getElementById('total-cmv').textContent = formatCurrency(0);
+            }
+
+            // 1. Calcular CVu
+            const cvu = (data['costo-prenda'] || 0) +
+                        (data['comisiones'] || 0) +
+                        (data['costo-financiero-pos'] || 0) +
+                        (data['impuesto-debito'] || 0) +
+                        (data['impuesto-credito'] || 0) +
+                        (data['costo-packaging'] || 0) +
+                        (data['otros-cv'] || 0);
+
+            // 2. Calcular CF
+            const cf = (data['alquiler-local'] || 0) +
+                       (data['sueldos'] || 0) +
+                       (data['cargas-sociales'] || 0) +
+                       (data['honorarios-profesionales'] || 0) +
+                       (data['electricidad'] || 0) +
+                       (data['gas'] || 0) +
+                       (data['agua'] || 0) +
+                       (data['internet'] || 0) +
+                       (data['telefonia'] || 0) +
+                       (data['seguros'] || 0) +
+                       (data['abl'] || 0) +
+                       (data['abono-sistema'] || 0) +
+                       (data['otros-cf'] || 0);
+
+            // 3. Obtener PVu y Q
+            const pvu = data['precio-venta-promedio'] || 0;
+            const q = qInput;
+
+            // 4. Calcular Métricas
+            const cm = pvu - cvu; // Contribución Marginal
+            const margin = (pvu > 0) ? (cm / pvu) : 0; // Margen de Contribución %
+            const qc = (cm > 0) ? (cf / cm) : 0; // Punto de Equilibrio (unidades)
+            const qe = qc * pvu; // Punto de Equilibrio (facturación)
+            const utilidad = (cm * q) - cf; // Utilidad
+
+            return { cvu, cf, pvu, q, cm, margin, qc, qe, utilidad };
+        };
+
+        const calculateConsolidatedData = () => {
+            let totalCF = 0;
+            let totalQ = 0;
+            let totalIngresos = 0;
+            let totalCV = 0;
+            let totalUtilidad = 0;
+
+            appState.branches.forEach(branch => {
+                const branchData = calculateBranchData(branch.data);
+                totalCF += branchData.cf;
+                totalQ += branchData.q;
+                totalIngresos += branchData.pvu * branchData.q;
+                totalCV += branchData.cvu * branchData.q;
+                totalUtilidad += branchData.utilidad;
+            });
+
+            // Calcular Costos Centrales
+            let totalCentralCosts = 0;
+            centralInputIds.forEach(id => {
+                totalCentralCosts += appState.centralCosts[id] || 0;
+            });
+
+            // Calcular promedios y totales consolidados
+            const pvu_avg = (totalQ > 0) ? (totalIngresos / totalQ) : 0;
+            const cvu_avg = (totalQ > 0) ? (totalCV / totalQ) : 0;
+            const cf_total = totalCF + totalCentralCosts;
+
+            const cm_avg = pvu_avg - cvu_avg;
+            const margin_avg = (pvu_avg > 0) ? (cm_avg / pvu_avg) : 0;
+            const qc_cons = (cm_avg > 0) ? (cf_total / cm_avg) : 0;
+            const qe_cons = qc_cons * pvu_avg;
+            
+            // La utilidad neta es la suma de utilidades de sucursal MENOS los costos centrales
+            const utilidad_neta = totalUtilidad - totalCentralCosts; 
+
+            return {
+                cvu: cvu_avg,
+                cf: cf_total, // Este es CF (sucursales) + CC
+                pvu: pvu_avg,
+                q: totalQ,
+                cm: cm_avg,
+                margin: margin_avg,
+                qc: qc_cons,
+                qe: qe_cons,
+                utilidad: utilidad_neta,
+                totalCentralCosts: totalCentralCosts // Guardar para referencia
+            };
+        };
+
+        const displayResults = (results) => {
+            const { cvu, cf, cm, margin, qc, qe, utilidad } = results;
+            
+            // Actualizar totales de tarjetas (si no es consolidado)
+            if (appState.selectedBranchId !== 'consolidated') {
+                document.getElementById('total-cvu').textContent = formatCurrency(cvu);
+                document.getElementById('total-cf').textContent = formatCurrency(cf);
+            }
+            
+            // Actualizar total costos centrales
+            let totalCC = 0;
+            centralInputIds.forEach(id => totalCC += appState.centralCosts[id] || 0);
+            document.getElementById('total-cc').textContent = formatCurrency(totalCC);
+
+            // Actualizar Resumen
+            document.getElementById('summary-cm').textContent = formatCurrency(cm);
+            document.getElementById('summary-margin').textContent = formatPercentage(margin);
+            document.getElementById('summary-pe-units').textContent = formatNumber(Math.ceil(qc));
+            document.getElementById('summary-pe-money').textContent = formatCurrency(qe);
+            
+            const profitEl = document.getElementById('summary-profit');
+            profitEl.textContent = formatCurrency(utilidad);
+            profitEl.style.color = utilidad >= 0 ? '#38a169' : '#e53e3e'; // Verde para ganancia, Rojo para pérdida
+            profitEl.style.fontWeight = 'bold';
+        };
+
+        const calculateAndDisplay = () => {
+            let results;
+            if (appState.selectedBranchId === 'consolidated') {
+                results = calculateConsolidatedData();
+            } else {
+                const branch = appState.branches.find(b => b.id === appState.selectedBranchId);
+                const data = branch ? branch.data : {};
+                results = calculateBranchData(data);
+            }
+            
+            currentCalculatedData = results; // Guardar en caché
+            displayResults(results);
+        };
+
+        // --- Asistente IA ---
+        const openModal = () => document.getElementById('ai-modal').classList.add('open');
+        const closeModal = () => {
+            document.getElementById('ai-modal').classList.remove('open');
+            resetGeminiUI();
+        };
+
+        const resetGeminiUI = () => {
+            document.getElementById('ai-loading').style.display = 'block';
+            document.getElementById('ai-response').style.display = 'none';
+            document.getElementById('ai-response').innerHTML = '';
+            document.getElementById('ai-modal-title').textContent = 'Asistente de Negocios IA';
+            document.getElementById('ai-loading-text').textContent = 'Generando análisis...';
+        };
+
+        const callGeminiAPI = async (userQuery, systemPrompt, loadingText = 'Generando análisis...') => {
+            resetGeminiUI();
+            document.getElementById('ai-loading-text').textContent = loadingText;
+            openModal();
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: userQuery }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+            
+            const fullApiUrl = API_URL + API_KEY;
+
+            try {
+                const response = await fetch(fullApiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Error de API: ${response.status} ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                
+                let text = 'No se pudo obtener una respuesta.';
+                if (result.candidates && result.candidates[0]) {
+                    text = result.candidates[0].content.parts[0].text;
+                }
+                
+                // Formatear respuesta (simple markdown a HTML)
+                let html = text
+                    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Negrita
+                    .replace(/\*(.*?)\*/g, '<em>$1</em>') // Cursiva
+                    .replace(/(\n\s*){2,}/g, '</p><p>') // Párrafos
+                    .replace(/\n(\d\.)/g, '<br/>$1') // Listas numeradas
+                    .replace(/\n(-|\*)/g, '<br/>&bull;') // Listas con viñetas
+                
+                document.getElementById('ai-response').innerHTML = `<p>${html}</p>`;
+                document.getElementById('ai-loading').style.display = 'none';
+                document.getElementById('ai-response').style.display = 'block';
+
+            } catch (error) {
+                console.error("Error llamando a Gemini API:", error);
+                document.getElementById('ai-response').innerHTML = `<p>Error al conectar con el asistente. Por favor, inténtalo de nuevo más tarde.</p><p><strong>Detalle:</strong> ${error.message}</p>`;
+                document.getElementById('ai-loading').style.display = 'none';
+                document.getElementById('ai-response').style.display = 'block';
+            }
+        };
+
+        // --- Funciones de Asistente IA ---
+        const getStrategicAnalysis = () => {
+            const { cf, cvu, pvu, q, utilidad, qc } = currentCalculatedData;
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const systemPrompt = `Eres un consultor de negocios experto en retail y franquicias de indumentaria en Argentina, con profundo conocimiento de la estacionalidad del sector. ${context}`;
+            
+            let queryData = `Analiza los datos de ${title} para ${monthName} (en ciclo de '${cycle}'): CF (Sucursal): ${formatCurrency(cf)}, CVu: ${formatCurrency(cvu)}, PVu: ${formatCurrency(pvu)}, Uds Vendidas: ${formatNumber(q)}, Utilidad: ${formatCurrency(utilidad)}, PE (Sucursal): ${Math.ceil(qc)} uds.`;
+            
+            if (appState.selectedBranchId === 'consolidated') {
+                const totalCentralCosts = currentCalculatedData.totalCentralCosts || 0;
+                queryData = `Analiza los datos CONSOLIDADOS para ${monthName} (en ciclo de '${cycle}'): CF (Total Sucursales): ${formatCurrency(cf - totalCentralCosts)}, Costos Centrales: ${formatCurrency(totalCentralCosts)}, CVu (Promedio): ${formatCurrency(cvu)}, PVu (Promedio): ${formatCurrency(pvu)}, Uds Vendidas (Total): ${formatNumber(q)}, Utilidad NETA: ${formatCurrency(utilidad)}, PE (Consolidado): ${Math.ceil(qc)} uds.`;
+            }
+
+            const userQuery = `${queryData} Dame 3 recomendaciones accionables para mejorar la rentabilidad, *considerando el ciclo de negocio actual*.`;
+            callGeminiAPI(userQuery, systemPrompt, 'Generando análisis de rentabilidad...');
+        };
+
+        const getSalesForecast = () => {
+            const { q } = currentCalculatedData;
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const currentMonthIndex = parseInt(document.getElementById('report-month-select').value, 10);
+            const nextMonthIndex = (currentMonthIndex + 1) % 12;
+            
+            // Simular el próximo mes
+            const originalMonth = document.getElementById('report-month-select').value;
+            document.getElementById('report-month-select').value = nextMonthIndex;
+            const { monthName: nextMonthName, cycle: nextMonthCycle, context: nextMonthContext } = getBusinessCycleInfo();
+            document.getElementById('report-month-select').value = originalMonth; // Revertir
+
+            const systemPrompt = `Eres un analista de ventas para el sector de indumentaria en Argentina. Eres experto en proyecciones, estacionalidad, y *en el contexto macroeconómico argentino (inflación, poder adquisitivo)*. ${context}`;
+            const userQuery = `Las ventas de ${title} en ${monthName} (ciclo: ${cycle}) fueron ${formatNumber(q)} unidades. Genera una proyección de ventas para ${nextMonthName} (que estará en ciclo de '${nextMonthCycle}') en 3 escenarios (Realista, Optimista, Pesimista). Justifica cada escenario brevemente, *considerando tanto el cambio de ciclo estacional (${nextMonthContext}) como los factores macroeconómicos de Argentina (alta inflación, poder adquisitivo)*.`;
+            callGeminiAPI(userQuery, systemPrompt, 'Creando proyección de ventas...');
+        };
+
+        const getMarketingIdeas = () => {
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const systemPrompt = `Eres un especialista en marketing para retail de moda en Argentina, creativo y enfocado en resultados. ${context}`;
+            const userQuery = `Para ${title}, y considerando que estamos en ${monthName} (ciclo: ${cycle}), genera 3 ideas de marketing de bajo presupuesto para aumentar las ventas. Las ideas deben ser *altamente relevantes para este momento específico del año* (compra, pico o liquidación). Describe concepto, acción y canales.`;
+            callGeminiAPI(userQuery, systemPrompt, 'Buscando ideas de marketing...');
+        };
+
+        const getInflationImpact = () => {
+            const { cf, cvu, pvu, q } = currentCalculatedData;
+            const totalCentralCosts = (appState.selectedBranchId === 'consolidated') ? (currentCalculatedData.totalCentralCosts || 0) : 0;
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const systemPrompt = `Eres un asesor financiero especializado en PYMES argentinas, experto en estrategias para combatir la inflación. ${context}`;
+            
+            let userQuery = `Estoy analizando los resultados de ${title} para ${monthName} (ciclo: ${cycle}). Los datos actuales son: Costos Fijos Totales (Sucursal): ${formatCurrency(cf)}, Costo Variable Unitario: ${formatCurrency(cvu)}, Precio de Venta Promedio: ${formatCurrency(pvu)}.`;
+            if (appState.selectedBranchId === 'consolidated') {
+                userQuery = `Estoy analizando los resultados CONSOLIDADOS para ${monthName} (ciclo: ${cycle}). Los datos actuales son: Costos Fijos Totales (Sucursales + Central): ${formatCurrency(cf)}, Costo Variable Unitario (Promedio): ${formatCurrency(cvu)}, Precio de Venta Promedio: ${formatCurrency(pvu)}.`;
+            }
+            
+            userQuery += `
+            Simula dos escenarios:
+            1. Qué pasaría con mi Punto de Equilibrio (unidades) si mis Costos Fijos aumentan un 20% y mis Costos Variables Unitarios un 15% (manteniendo el precio de venta).
+            2. En ese escenario inflacionario (CF +20%, CVu +15%), ¿cuál debería ser el *nuevo precio de venta promedio* solo para mantener mi utilidad actual (U/P) de ${formatCurrency(currentCalculatedData.utilidad)}, vendiendo las mismas ${formatNumber(q)} unidades?
+            Muestra los cálculos y dame una breve conclusión.`;
+            
+            callGeminiAPI(userQuery, systemPrompt, 'Simulando impacto inflacionario...');
+        };
+
+        const getBranchComparison = () => {
+            if (appState.branches.length < 2) return;
+
+            const { monthName, year, cycle, context } = getBusinessCycleInfo();
+            let branchDetails = '';
+            appState.branches.forEach(branch => {
+                const result = calculateBranchData(branch.data);
+                branchDetails += `Sucursal '${branch.name}': Utilidad (Operativa): ${formatCurrency(result.utilidad)}, vendió ${formatNumber(result.q)} unidades. Su costo fijo total es ${formatCurrency(result.cf)} y su costo variable por prenda es ${formatCurrency(result.cvu)}. Su punto de equilibrio es ${formatNumber(Math.ceil(result.qc))} unidades.\n`;
+            });
+            
+            const systemPrompt = `Eres un director de operaciones para una red de franquicias de indumentaria en Argentina. Eres experto en analizar datos de rendimiento y dar recomendaciones claras y directas. ${context}`;
+            const userQuery = `Tengo las siguientes sucursales. Analiza su rendimiento para ${monthName} de ${year} (ciclo: ${cycle}) y compáralas.\n${branchDetails}
+            Basado en estos datos:
+            1. Identifica la sucursal de mayor y menor rendimiento (por utilidad operativa).
+            2. ¿Alguna sucursal está operando por debajo de su punto de equilibrio?
+            3. Dame una recomendación específica para la sucursal de peor rendimiento y una para la de mejor.`;
+            
+            callGeminiAPI(userQuery, systemPrompt, 'Comparando sucursales...');
+        };
+
+        const getInventoryAnalysis = () => {
+            const { q } = currentCalculatedData;
+            let data;
+            if (appState.selectedBranchId === 'consolidated') {
+                // Sumarizar inventarios de todas las sucursales
+                data = {
+                    'inv-inicial': 0,
+                    'inv-compras': 0,
+                    'inv-final': 0
+                };
+                appState.branches.forEach(branch => {
+                    data['inv-inicial'] += branch.data['inv-inicial'] || 0;
+                    data['inv-compras'] += branch.data['inv-compras'] || 0;
+                    data['inv-final'] += branch.data['inv-final'] || 0;
+                });
+            } else {
+                data = appState.branches.find(b => b.id == appState.selectedBranchId)?.data || {};
+            }
+
+            const cmvTotal = (data['inv-inicial'] || 0) + (data['inv-compras'] || 0) - (data['inv-final'] || 0);
+            if (cmvTotal <= 0 || q <= 0) {
+                alert("Completa los datos de Inventario (sección 4) y Unidades Vendidas (sección 3) para este análisis.");
+                return;
+            }
+
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const systemPrompt = `Eres un experto en gestión de inventarios y logística para el sector retail de indumentaria en Argentina. ${context}`;
+            const userQuery = `Estoy analizando la gestión de inventario de ${title} para ${monthName} (ciclo: ${cycle}). Los datos son: Inventario Inicial: ${formatCurrency(data['inv-inicial'])}, Compras: ${formatCurrency(data['inv-compras'])}, Inventario Final: ${formatCurrency(data['inv-final'])}. Con estos datos, el Costo de Mercadería Vendida (CMV) fue de ${formatCurrency(cmvTotal)}. Se vendieron ${formatNumber(q)} unidades. Basado en esta información: 1. Calcula la rotación de inventario (CMV / Inventario Promedio). 2. Analiza si esta rotación es saludable, *considerando que estamos en un mes de ${cycle}*. (Ej. ¿Es normal tener stock alto ahora? ¿O debería ser bajo?). 3. Ofrece dos recomendaciones específicas para optimizar la gestión de stock *para este ciclo*.`;
+            callGeminiAPI(userQuery, systemPrompt, 'Analizando gestión de inventario...');
+        };
+        
+        const getPriceOptimization = () => {
+            const { pvu, cvu, q, utilidad } = currentCalculatedData;
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, cycle, context } = getBusinessCycleInfo();
+            const systemPrompt = `Eres un consultor de pricing y estrategia comercial, especializado en el mercado de la moda en Argentina. Ayudas a los dueños de negocios a encontrar el precio óptimo para maximizar sus ganancias. ${context}`;
+            const userQuery = `Para ${title} en ${monthName} (ciclo: ${cycle}), el precio de venta promedio es ${formatCurrency(pvu)}, el costo variable por unidad es ${formatCurrency(cvu)}, y se vendieron ${formatNumber(q)} unidades, resultando en una utilidad de ${formatCurrency(utilidad)}. Analiza mi estrategia de precios actual. ¿Debería considerar un aumento para mejorar el margen o una leve baja para impulsar el volumen? Presenta un análisis breve de ambas opciones (ej. 'Aumentar un 5% podría...') vs. 'Bajar un 5% podría...'), *considerando el ciclo de negocio actual (ej. no bajar precios en temporada alta, considerar descuentos en liquidación)*, y dame tu recomendación final.`;
+            callGeminiAPI(userQuery, systemPrompt, 'Optimizando estrategia de precios...');
+        };
+
+
+        // --- Exportar PDF ---
+        const exportToPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const summaryPanel = document.getElementById('summary-panel');
+            const title = document.getElementById('summary-title').textContent;
+            const { monthName, year, cycle } = getBusinessCycleInfo();
+            const fileName = `Resumen_Rentabilidad_${title.replace(/ /g, '_')}_${monthName}_${year}.pdf`;
+
+            // Usar html2canvas para capturar el panel
+            html2canvas(summaryPanel, {
+                scale: 2, // Mejorar calidad de imagen
+                backgroundColor: null, // Usar el fondo del elemento
+                onclone: (doc) => {
+                    // Asegurarse de que el fondo del clon sea el correcto
+                    const clonedPanel = doc.getElementById('summary-panel');
+                    clonedPanel.style.backgroundColor = '#4a5568';
+                    clonedPanel.style.color = '#ffffff';
+                }
+            }).then(canvas => {
+                const imgData = canvas.toDataURL('image/png');
+                const imgProps = (new jsPDF()).getImageProperties(imgData);
+                const pdfWidth = 210; // A4 width in mm
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+                const doc = new jsPDF({
+                    orientation: 'p',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                doc.setFont('Inter', 'normal');
+                
+                doc.text(`Análisis de Rentabilidad`, 105, 15, { align: 'center' });
+                doc.setFontSize(14);
+                doc.text(`${title} - ${monthName} ${year} (${cycle})`, 105, 22, { align: 'center' });
+
+                doc.addImage(imgData, 'PNG', 15, 30, pdfWidth - 30, pdfHeight - 30);
+                
+                doc.save(fileName);
+            });
+        };
+
+        // --- Event Listeners ---
+        window.onload = () => {
+            // Inicializar selects de fecha
+            const monthSelect = document.getElementById('report-month-select');
+            monthSelect.value = appState.globalSettings.month;
+            const yearInput = document.getElementById('report-year-input');
+            yearInput.value = appState.globalSettings.year;
+
+            // Cargar estado
+            loadState(); // <-- Esta función ahora maneja toda la lógica de carga inicial
+
+            // Listeners para todos los inputs
+            const allInputs = [...branchInputIds, ...centralInputIds, 'report-month-select', 'report-year-input'];
+            allInputs.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    if (id.startsWith('inv-') || id.startsWith('costo-') || id.startsWith('alquiler-') || id.startsWith('sueldo') || id.startsWith('comision') || id.startsWith('honorarios-') || id.startsWith('carga') || id.startsWith('electricidad') || id.startsWith('gas') || id.startsWith('agua') || id.startsWith('internet') || id.startsWith('telefonia') || id.startsWith('seguros') || id.startsWith('abl') || id.startsWith('abono-') || id.startsWith('otros-') || id.startsWith('precio-') || id.startsWith('marketing-') || id.startsWith('desarrollo-') || id.startsWith('royalty')) {
+                        el.addEventListener('input', () => formatInputValue(el));
+                    }
+                    el.addEventListener('change', updateAndSave);
+                }
+            });
+
+            // Otros listeners
+            document.getElementById('add-branch-btn').addEventListener('click', () => addBranch());
+            document.getElementById('export-pdf-btn').addEventListener('click', exportToPDF);
+            
+            // Forzar guardado al cerrar la pestaña
+            window.addEventListener('beforeunload', (event) => {
+                updateAndSave(); 
+            });
+
+            // FIX: Eliminada la llamada redundante. loadState() ya se encarga
+            // de llamar a selectBranch() o addBranch(), que a su vez
+            // llaman a calculateAndDisplay().
+            // calculateAndDisplay();
+        };
+    </script>
+</body>
+</html>

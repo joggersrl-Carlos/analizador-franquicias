@@ -1,0 +1,23 @@
+{
+    "name": "Analizador de Rentabilidad de Franquicias",
+    "short_name": "Franquicia Analizador",
+    "description": "Aplicación para análisis de rentabilidad y punto de equilibrio de franquicias.",
+    "start_url": "./index.html",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#3b82f6",
+    "icons": [
+        {
+            "src": "https://cdn-icons-png.flaticon.com/512/1055/1055644.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "https://cdn-icons-png.flaticon.com/512/1055/1055644.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        }
+    ],
+    "orientation": "any"
+}
